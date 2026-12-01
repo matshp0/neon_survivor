@@ -810,3 +810,241 @@ fn build_3d_cross(arm_len: f32, thickness: f32) -> Mesh {
     flat_mesh_from_tris(&tris)
 }
 
+// ===========================================================================
+// 5-TIER PROGRESSIVE BOSS 3D MODELS
+// ===========================================================================
+
+fn y_ring(n: usize, r_even: f32, r_odd: f32, y: f32, angle_offset: f32) -> Vec<Vec3> {
+    (0..n)
+        .map(|i| {
+            let a = (i as f32 / n as f32) * TAU + angle_offset;
+            let r = if i % 2 == 0 { r_even } else { r_odd };
+            Vec3::new(a.cos() * r, y, a.sin() * r)
+        })
+        .collect()
+}
+
+fn add_y_ring_strip(tris: &mut Vec<[Vec3; 3]>, top: &[Vec3], bot: &[Vec3], center: Vec3) {
+    let n = top.len();
+    for i in 0..n {
+        let next = (i + 1) % n;
+        push_tri_outward(tris, top[i], top[next], bot[next], center);
+        push_tri_outward(tris, top[i], bot[next], bot[i], center);
+    }
+}
+
+fn add_y_cap(tris: &mut Vec<[Vec3; 3]>, apex: Vec3, ring: &[Vec3], center: Vec3) {
+    let n = ring.len();
+    for i in 0..n {
+        let next = (i + 1) % n;
+        push_tri_outward(tris, apex, ring[i], ring[next], center);
+    }
+}
+
+/// Tier I — WARDEN MONOLITH: heavy beveled armored cube-obelisk with 6 recessed bastion plates.
+fn build_boss_warden() -> Mesh {
+    let mut tris = Vec::new();
+    let core = 0.62_f32;
+    let out = 0.92_f32;
+    let cap = 0.36_f32;
+
+    let axes = [
+        (Vec3::X, Vec3::Y, Vec3::Z),
+        (Vec3::NEG_X, Vec3::Y, Vec3::NEG_Z),
+        (Vec3::Y, Vec3::Z, Vec3::X),
+        (Vec3::NEG_Y, Vec3::Z, Vec3::NEG_X),
+        (Vec3::Z, Vec3::X, Vec3::Y),
+        (Vec3::NEG_Z, Vec3::X, Vec3::NEG_Y),
+    ];
+
+    for (n, u, v) in axes {
+        let inner = [
+            n * core + u * core + v * core,
+            n * core - u * core + v * core,
+            n * core - u * core - v * core,
+            n * core + u * core - v * core,
+        ];
+        let outer = [
+            n * out + u * cap + v * cap,
+            n * out - u * cap + v * cap,
+            n * out - u * cap - v * cap,
+            n * out + u * cap - v * cap,
+        ];
+        // Outer square face plate
+        push_tri_outward(&mut tris, outer[0], outer[1], outer[2], Vec3::ZERO);
+        push_tri_outward(&mut tris, outer[0], outer[2], outer[3], Vec3::ZERO);
+        // 4 beveled armor slopes
+        for i in 0..4 {
+            let next = (i + 1) % 4;
+            push_tri_outward(&mut tris, inner[i], inner[next], outer[next], Vec3::ZERO);
+            push_tri_outward(&mut tris, inner[i], outer[next], outer[i], Vec3::ZERO);
+        }
+    }
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// Tier II — APEX LANCER: aggressive wide-swept twin-fang battle predator pointing forward along -Z.
+fn build_boss_lancer() -> Mesh {
+    let mut tris = Vec::new();
+    let waist = z_ring(4, 0.50, 0.50, 0.14, FRAC_PI_4);
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.48), &waist);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.96), &waist);
+
+    // Wide swept outer scythe wings (±X)
+    for angle in [0.0_f32, std::f32::consts::PI] {
+        add_radial_blade(
+            &mut tris,
+            angle,
+            (0.24, -0.52),
+            (1.32, 0.64),
+            (0.24, 0.72),
+            (0.62, 0.24),
+            0.14,
+        );
+        // Forward-jutting predator shoulder fangs
+        add_radial_blade(
+            &mut tris,
+            angle,
+            (0.42, 0.10),
+            (0.84, -0.78),
+            (0.32, -0.45),
+            (0.56, -0.24),
+            0.10,
+        );
+    }
+
+    // Sharp dorsal predator crest (+Y)
+    add_radial_blade(
+        &mut tris,
+        FRAC_PI_2,
+        (0.22, -0.55),
+        (0.88, 0.52),
+        (0.22, 0.78),
+        (0.46, 0.24),
+        0.11,
+    );
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// Tier III — PRISM HARBINGER: tall fluted 8-sided crystal spire flanked by 4 floating obelisk shards.
+fn build_boss_harbinger() -> Mesh {
+    let mut tris = Vec::new();
+    let r_upper = y_ring(8, 0.56, 0.44, 0.40, 0.0);
+    let r_lower = y_ring(8, 0.74, 0.58, -0.18, 0.0);
+
+    add_y_cap(&mut tris, Vec3::new(0.0, 1.38, 0.0), &r_upper, Vec3::ZERO);
+    add_y_ring_strip(&mut tris, &r_upper, &r_lower, Vec3::ZERO);
+    add_y_cap(&mut tris, Vec3::new(0.0, -1.16, 0.0), &r_lower, Vec3::ZERO);
+
+    // 4 detached hovering crystal prism shards around the equator
+    for i in 0..4 {
+        let a = (i as f32) * FRAC_PI_2 + FRAC_PI_4;
+        let sc = Vec3::new(a.cos() * 1.08, 0.08, a.sin() * 1.08);
+        let ring: Vec<Vec3> = (0..4)
+            .map(|j| {
+                let b = (j as f32) * FRAC_PI_2 + a;
+                sc + Vec3::new(b.cos() * 0.19, 0.0, b.sin() * 0.19)
+            })
+            .collect();
+        add_y_cap(&mut tris, sc + Vec3::Y * 0.48, &ring, sc);
+        add_y_cap(&mut tris, sc - Vec3::Y * 0.44, &ring, sc);
+    }
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// Tier IV — CRUCIBLE CITADEL: massive flanged hexagonal siege fortress with 6 armored bastion fins.
+fn build_boss_citadel() -> Mesh {
+    let mut tris = Vec::new();
+    let r_top = y_ring(6, 0.76, 0.76, 0.56, 0.0);
+    let r_mid = y_ring(6, 0.56, 0.56, 0.0, 0.0);
+    let r_bot = y_ring(6, 0.76, 0.76, -0.56, 0.0);
+
+    add_y_cap(&mut tris, Vec3::new(0.0, 1.02, 0.0), &r_top, Vec3::ZERO);
+    add_y_ring_strip(&mut tris, &r_top, &r_mid, Vec3::ZERO);
+    add_y_ring_strip(&mut tris, &r_mid, &r_bot, Vec3::ZERO);
+    add_y_cap(&mut tris, Vec3::new(0.0, -1.02, 0.0), &r_bot, Vec3::ZERO);
+
+    // 6 heavy radial armored bastion buttresses
+    for i in 0..6 {
+        let a = (i as f32 / 6.0) * TAU;
+        let rad = Vec3::new(a.cos(), 0.0, a.sin());
+        let tan = Vec3::new(-a.sin(), 0.0, a.cos());
+        let in_t = rad * 0.50 + Vec3::Y * 0.54;
+        let in_b = rad * 0.50 - Vec3::Y * 0.54;
+        let out_tip = rad * 1.22;
+        let side_p = rad * 0.80 + tan * 0.16;
+        let side_n = rad * 0.80 - tan * 0.16;
+        let center = rad * 0.74;
+
+        for (p1, p2, p3) in [
+            (in_t, out_tip, side_p),
+            (out_tip, in_b, side_p),
+            (in_b, in_t, side_p),
+            (in_t, side_n, out_tip),
+            (out_tip, side_n, in_b),
+            (in_b, side_n, in_t),
+        ] {
+            push_tri_outward(&mut tris, p1, p2, p3, center);
+        }
+    }
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// Tier V — OMEGA DREADNOUGHT: stellated celestial icosphere core pierced by 6 crown spikes.
+fn build_boss_dreadnought(ico: &Mesh) -> Mesh {
+    let mut tris = Vec::new();
+
+    if let Some(VertexAttributeValues::Float32x3(pos_attr)) = ico.attribute(Mesh::ATTRIBUTE_POSITION) {
+        let positions: Vec<Vec3> = pos_attr
+            .iter()
+            .map(|&p| Vec3::from_array(p) * 0.94)
+            .collect();
+        let tri_indices: Vec<[usize; 3]> = match ico.indices() {
+            Some(Indices::U32(idx)) => idx
+                .chunks_exact(3)
+                .map(|c| [c[0] as usize, c[1] as usize, c[2] as usize])
+                .collect(),
+            Some(Indices::U16(idx)) => idx
+                .chunks_exact(3)
+                .map(|c| [c[0] as usize, c[1] as usize, c[2] as usize])
+                .collect(),
+            None => (0..positions.len() / 3)
+                .map(|i| [i * 3, i * 3 + 1, i * 3 + 2])
+                .collect(),
+        };
+        for [i0, i1, i2] in tri_indices {
+            push_tri_outward(&mut tris, positions[i0], positions[i1], positions[i2], Vec3::ZERO);
+        }
+    }
+
+    // 6 dramatic celestial crown spikes along ±X, ±Y, ±Z
+    let spike_axes = [
+        (Vec3::X, Vec3::Y, Vec3::Z),
+        (Vec3::NEG_X, Vec3::Y, Vec3::NEG_Z),
+        (Vec3::Y, Vec3::Z, Vec3::X),
+        (Vec3::NEG_Y, Vec3::Z, Vec3::NEG_X),
+        (Vec3::Z, Vec3::X, Vec3::Y),
+        (Vec3::NEG_Z, Vec3::X, Vec3::NEG_Y),
+    ];
+    for (n, u, v) in spike_axes {
+        let tip = n * 1.46;
+        let base_c = n * 0.68;
+        let bw = 0.34;
+        let ring = [
+            base_c + u * bw + v * bw,
+            base_c - u * bw + v * bw,
+            base_c - u * bw - v * bw,
+            base_c + u * bw - v * bw,
+        ];
+        for i in 0..4 {
+            let next = (i + 1) % 4;
+            push_tri_outward(&mut tris, tip, ring[i], ring[next], base_c);
+        }
+    }
+
+    flat_mesh_from_tris(&tris)
+}
