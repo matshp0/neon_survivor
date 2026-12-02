@@ -710,6 +710,274 @@ fn build_elongated_pyramid(half_w: f32, half_h: f32, tip_z: f32, base_z: f32) ->
     flat_mesh_from_tris(&tris)
 }
 
+// ===========================================================================
+// COMPLEX 3D PLAYER HULL BUILDERS (all pointing forward along -Z)
+// ===========================================================================
+
+fn push_tri_outward(tris: &mut Vec<[Vec3; 3]>, a: Vec3, b: Vec3, c: Vec3, interior: Vec3) {
+    let n = (b - a).cross(c - a);
+    if n.dot(a - interior) < 0.0 {
+        tris.push([a, c, b]);
+    } else {
+        tris.push([a, b, c]);
+    }
+}
+
+fn z_ring(n: usize, r_even: f32, r_odd: f32, z: f32, angle_offset: f32) -> Vec<Vec3> {
+    (0..n)
+        .map(|i| {
+            let a = (i as f32 / n as f32) * TAU + angle_offset;
+            let r = if i % 2 == 0 { r_even } else { r_odd };
+            Vec3::new(a.cos() * r, a.sin() * r, z)
+        })
+        .collect()
+}
+
+fn add_front_cone(tris: &mut Vec<[Vec3; 3]>, apex: Vec3, ring: &[Vec3]) {
+    let n = ring.len();
+    for i in 0..n {
+        let next = (i + 1) % n;
+        tris.push([apex, ring[next], ring[i]]);
+    }
+}
+
+fn add_rear_cone(tris: &mut Vec<[Vec3; 3]>, apex: Vec3, ring: &[Vec3]) {
+    let n = ring.len();
+    for i in 0..n {
+        let next = (i + 1) % n;
+        tris.push([apex, ring[i], ring[next]]);
+    }
+}
+
+fn add_ring_strip(tris: &mut Vec<[Vec3; 3]>, front: &[Vec3], back: &[Vec3]) {
+    let n = front.len();
+    for i in 0..n {
+        let next = (i + 1) % n;
+        tris.push([front[i], front[next], back[next]]);
+        tris.push([front[i], back[next], back[i]]);
+    }
+}
+
+/// Adds a closed 5-vertex 3D beveled fin / winglet / barb rotated around Z by `angle`.
+fn add_radial_blade(
+    tris: &mut Vec<[Vec3; 3]>,
+    angle: f32,
+    p_front: (f32, f32),
+    p_tip: (f32, f32),
+    p_back: (f32, f32),
+    p_ridge: (f32, f32),
+    half_thick: f32,
+) {
+    let radial = Vec3::new(angle.cos(), angle.sin(), 0.0);
+    let tangent = Vec3::new(-angle.sin(), angle.cos(), 0.0);
+    let to_world = |(r, z): (f32, f32), t: f32| radial * r + tangent * t + Vec3::Z * z;
+
+    let vf = to_world(p_front, 0.0);
+    let vt = to_world(p_tip, 0.0);
+    let vb = to_world(p_back, 0.0);
+    let rp = to_world(p_ridge, half_thick);
+    let rn = to_world(p_ridge, -half_thick);
+    let center = (vf + vt + vb + rp + rn) * 0.2;
+
+    push_tri_outward(tris, vf, vt, rp, center);
+    push_tri_outward(tris, vt, vb, rp, center);
+    push_tri_outward(tris, vb, vf, rp, center);
+
+    push_tri_outward(tris, vf, rn, vt, center);
+    push_tri_outward(tris, vt, rn, vb, center);
+    push_tri_outward(tris, vb, rn, vf, center);
+}
+
+/// #1 Swept-Fin Cross Dart: sleek 4-sided bipyramid core + 4 cruciform swept delta fins.
+fn build_cross_dart() -> Mesh {
+    let mut tris = Vec::new();
+    let waist = z_ring(4, 0.42, 0.42, 0.24, FRAC_PI_4);
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.48), &waist);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.86), &waist);
+
+    for i in 0..4 {
+        let a = (i as f32) * FRAC_PI_2;
+        add_radial_blade(
+            &mut tris,
+            a,
+            (0.18, -0.44),
+            (1.08, 0.82),
+            (0.20, 0.62),
+            (0.46, 0.34),
+            0.11,
+        );
+    }
+    flat_mesh_from_tris(&tris)
+}
+
+/// #2 Faceted Bipyramid Lance: cut-gem double-tapered monolithic spear with octagonal beveled waist.
+fn build_bipyramid_lance() -> Mesh {
+    let mut tris = Vec::new();
+    let ring1 = z_ring(8, 0.52, 0.43, -0.22, 0.0);
+    let ring2 = z_ring(8, 0.64, 0.50, 0.26, 0.0);
+    let ring3 = z_ring(8, 0.34, 0.28, 0.62, 0.0);
+
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.52), &ring1);
+    add_ring_strip(&mut tris, &ring1, &ring2);
+    add_ring_strip(&mut tris, &ring2, &ring3);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.96), &ring3);
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// #3 Floating-Winglet Pyramid: faceted pyramid core flanked by 4 detached hovering winglet shards.
+fn build_winglet_pyramid() -> Mesh {
+    let mut tris = Vec::new();
+    let waist = z_ring(4, 0.46, 0.46, 0.28, FRAC_PI_4);
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.46), &waist);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.82), &waist);
+
+    for i in 0..4 {
+        let a = (i as f32) * FRAC_PI_2 + FRAC_PI_4;
+        add_radial_blade(
+            &mut tris,
+            a,
+            (0.64, -0.18),
+            (1.10, 0.78),
+            (0.60, 0.56),
+            (0.78, 0.38),
+            0.11,
+        );
+    }
+    flat_mesh_from_tris(&tris)
+}
+
+/// #4 V-Notched Delta Arrowhead: wide-swept vector interceptor with rear V-notch & floating engine crystal.
+fn build_delta_arrowhead() -> Mesh {
+    let mut tris = Vec::new();
+    let nose = Vec3::new(0.0, 0.0, -1.46);
+    let spine_t = Vec3::new(0.0, 0.34, 0.02);
+    let notch = Vec3::new(0.0, 0.0, 0.26);
+    let sh_t = Vec3::new(0.52, 0.16, 0.22);
+    let tip = Vec3::new(1.18, 0.0, 0.86);
+    let inner = Vec3::new(0.44, 0.0, 0.54);
+
+    let upper_right = [
+        [nose, spine_t, sh_t],
+        [nose, sh_t, tip],
+        [spine_t, notch, sh_t],
+        [sh_t, notch, inner],
+        [sh_t, inner, tip],
+    ];
+
+    let flip_y = |v: Vec3| Vec3::new(v.x, -v.y, v.z);
+    let flip_x = |v: Vec3| Vec3::new(-v.x, v.y, v.z);
+
+    for [a, b, c] in upper_right {
+        // Upper right
+        tris.push([a, b, c]);
+        // Lower right
+        tris.push([flip_y(a), flip_y(c), flip_y(b)]);
+        // Upper left
+        tris.push([flip_x(a), flip_x(c), flip_x(b)]);
+        // Lower left
+        tris.push([flip_x(flip_y(a)), flip_x(flip_y(b)), flip_x(flip_y(c))]);
+    }
+
+    // Floating mini diamond engine core inside the V-notch
+    let c = Vec3::new(0.0, 0.0, 0.78);
+    let cr = 0.21;
+    let ring = [
+        c + Vec3::new(cr, 0.0, 0.0),
+        c + Vec3::new(0.0, cr, 0.0),
+        c + Vec3::new(-cr, 0.0, 0.0),
+        c + Vec3::new(0.0, -cr, 0.0),
+    ];
+    add_front_cone(&mut tris, c + Vec3::new(0.0, 0.0, -0.26), &ring);
+    add_rear_cone(&mut tris, c + Vec3::new(0.0, 0.0, 0.28), &ring);
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// #5 Tri-Wing Stealth Prism: 3-fold razor needle core with 3 swept notched stealth wings.
+fn build_tri_wing_prism() -> Mesh {
+    let mut tris = Vec::new();
+    let waist = z_ring(3, 0.42, 0.42, 0.30, FRAC_PI_2);
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.52), &waist);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.86), &waist);
+
+    for i in 0..3 {
+        let a = (i as f32 / 3.0) * TAU + FRAC_PI_2;
+        add_radial_blade(
+            &mut tris,
+            a,
+            (0.18, -0.52),
+            (1.12, 0.86),
+            (0.20, 0.54),
+            (0.50, 0.32),
+            0.12,
+        );
+    }
+    flat_mesh_from_tris(&tris)
+}
+
+/// #6 Haloed Crystal Spear: 6-sided faceted spear (paired with counter-spinning gyro halo ring).
+fn build_haloed_spear() -> Mesh {
+    let mut tris = Vec::new();
+    let ring1 = z_ring(6, 0.48, 0.48, 0.08, 0.0);
+    let ring2 = z_ring(6, 0.26, 0.26, 0.58, 0.0);
+
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.50), &ring1);
+    add_ring_strip(&mut tris, &ring1, &ring2);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.92), &ring2);
+
+    flat_mesh_from_tris(&tris)
+}
+
+/// Hexagonal glowing wireframe gyro-halo ring encircling the Haloed Crystal Spear.
+fn build_hex_halo_mesh(radius: f32, tube_r: f32) -> Mesh {
+    let n = 6usize;
+    let pts: Vec<Vec3> = (0..n)
+        .map(|i| {
+            let a = (i as f32 / n as f32) * TAU;
+            Vec3::new(a.cos() * radius, a.sin() * radius, 0.0)
+        })
+        .collect();
+    let mut edges = Vec::with_capacity(n + 3);
+    for i in 0..n {
+        edges.push((pts[i], pts[(i + 1) % n]));
+    }
+    // Small outer crystal accent ticks on alternating vertices
+    for i in (0..n).step_by(2) {
+        let dir = pts[i].normalize();
+        edges.push((pts[i], pts[i] + dir * 0.16));
+    }
+    build_edge_tubes(&edges, tube_r)
+}
+
+/// #7 Barbed Crystal Harpoon: 6-sided crystal javelin armed with 4 backward-swept geometric barbs.
+fn build_barbed_harpoon() -> Mesh {
+    let mut tris = Vec::new();
+    let crown = z_ring(6, 0.44, 0.44, -0.26, 0.0);
+    let waist = z_ring(6, 0.28, 0.28, 0.26, 0.0);
+    let flare = z_ring(6, 0.36, 0.36, 0.62, 0.0);
+
+    add_front_cone(&mut tris, Vec3::new(0.0, 0.0, -1.56), &crown);
+    add_ring_strip(&mut tris, &crown, &waist);
+    add_ring_strip(&mut tris, &waist, &flare);
+    add_rear_cone(&mut tris, Vec3::new(0.0, 0.0, 0.96), &flare);
+
+    for i in 0..4 {
+        let a = (i as f32) * FRAC_PI_2 + FRAC_PI_4;
+        add_radial_blade(
+            &mut tris,
+            a,
+            (0.26, -0.44),
+            (0.98, 0.56),
+            (0.22, 0.18),
+            (0.52, 0.08),
+            0.11,
+        );
+    }
+    flat_mesh_from_tris(&tris)
+}
+
+/// Crisp 8-face 3D Octahedron / Diamond.
 fn build_octahedron(r: f32, h: f32) -> Mesh {
     let top = Vec3::new(0.0, h, 0.0);
     let bot = Vec3::new(0.0, -h, 0.0);

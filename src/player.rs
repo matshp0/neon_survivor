@@ -42,6 +42,59 @@ pub fn spawn_player(commands: &mut Commands, assets: &GameAssets, ship_kind: Pla
         });
 }
 
+/// Allows hot-swapping between all 8 player hull shapes mid-run by pressing [C].
+pub fn cycle_player_ship_in_game(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    assets: Res<GameAssets>,
+    mut selected_ship: ResMut<SelectedShip>,
+    mut run: ResMut<RunData>,
+    mut player_q: Query<(Entity, &mut Mesh3d), (With<Player>, Without<PlayerEdgeChild>)>,
+    mut edge_q: Query<&mut Mesh3d, (With<PlayerEdgeChild>, Without<Player>)>,
+    halo_q: Query<Entity, With<PlayerHaloRing>>,
+) {
+    if !keys.just_pressed(KeyCode::KeyC) {
+        return;
+    }
+    let Ok((player_ent, mut solid_mesh)) = player_q.get_single_mut() else {
+        return;
+    };
+
+    selected_ship.kind = selected_ship.kind.next();
+    let (new_solid, new_edges) = assets.player_ship_meshes(selected_ship.kind);
+    solid_mesh.0 = new_solid;
+
+    for mut edge_mesh in edge_q.iter_mut() {
+        edge_mesh.0 = new_edges.clone();
+    }
+
+    for halo_ent in halo_q.iter() {
+        commands.entity(halo_ent).despawn_recursive();
+    }
+    if selected_ship.kind == PlayerShipKind::HaloedSpear {
+        commands.entity(player_ent).with_children(|parent| {
+            spawn_player_halo_child(parent, &assets);
+        });
+    }
+
+    run.trigger_banner(
+        format!("HULL // {}", selected_ship.kind.name()),
+        Color::srgb(0.14, 0.94, 1.0),
+        1.8,
+    );
+}
+
+/// Counter-spins the hexagonal gyro halo on Haloed Crystal Spear ships (both in-game & gallery).
+pub fn animate_player_halo_rings(
+    time: Res<Time>,
+    mut rings_q: Query<(&mut Transform, &PlayerHaloRing)>,
+) {
+    let dt = time.delta_secs();
+    for (mut tf, ring) in rings_q.iter_mut() {
+        tf.rotate_local_z(ring.speed * dt);
+    }
+}
+
 pub fn player_movement_and_dash(
     mut commands: Commands,
     time: Res<Time>,
