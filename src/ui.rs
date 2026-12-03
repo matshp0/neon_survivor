@@ -1716,3 +1716,1417 @@ pub fn update_hud_system(
     }
 }
 
+// ===========================================================================
+// LEVEL-UP MODAL (3 TACTICAL UPGRADE CARDS + ARSENAL CONTEXT)
+// ===========================================================================
+pub fn spawn_level_up_ui(
+    mut commands: Commands,
+    run: Res<RunData>,
+    icons: Res<UpgradeIcons>,
+    mut selection: ResMut<LevelUpSelection>,
+    player_q: Query<&Player>,
+) {
+    let Ok(player) = player_q.get_single() else {
+        return;
+    };
+    selection.focused = None;
+
+    let weapons_snap: Vec<(WeaponKind, u32)> =
+        player.weapons.iter().map(|w| (w.kind, w.level)).collect();
+    let passives_snap: Vec<(PassiveKind, u32)> =
+        player.passives.iter().map(|p| (p.kind, p.level)).collect();
+
+    commands
+        .spawn((
+            LevelUpRoot,
+            GlobalZIndex(100),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                padding: UiRect::axes(Val::Px(28.0), Val::Px(24.0)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: Val::Px(20.0),
+                ..default()
+            },
+            BackgroundColor(theme::SCRIM_MODAL),
+        ))
+        .with_children(|root| {
+            // Header Block
+            root.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|hdr| {
+                // Glowing Level Badge Pill
+                hdr.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(4.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    },
+                    BorderRadius::all(Val::Px(16.0)),
+                    BorderColor(theme::CYAN),
+                    BackgroundColor(theme::darken(theme::CYAN, 0.22, 0.90)),
+                ))
+                .with_children(|pill| {
+                    pill.spawn((
+                        Node {
+                            width: Val::Px(15.0),
+                            height: Val::Px(15.0),
+                            ..default()
+                        },
+                        ImageNode::new(icons.hud_xp.clone()),
+                    ));
+                    pill.spawn((
+                        Text::new(format!("LEVEL {:02} REACHED", run.level)),
+                        TextFont {
+                            font_size: 12.5,
+                            ..default()
+                        },
+                        TextColor(theme::CYAN_BRIGHT),
+                    ));
+                });
+
+                hdr.spawn((
+                    Text::new("SELECT SYSTEM UPGRADE"),
+                    TextFont {
+                        font_size: 36.0,
+                        ..default()
+                    },
+                    TextColor(theme::TEXT_PRIMARY),
+                ));
+            });
+
+            // 3 Upgrade Cards Row
+            root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: Val::Px(20.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Stretch,
+                ..default()
+            })
+            .with_children(|row| {
+                for (i, &choice) in run.upgrade_choices.iter().enumerate() {
+                    spawn_upgrade_card(row, i, choice, player, &icons);
+                }
+            });
+
+            // Current Arsenal Context Bar at Bottom
+            root.spawn((
+                Node {
+                    margin: UiRect::top(Val::Px(4.0)),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(16.0),
+                    ..default()
+                },
+                BorderRadius::all(Val::Px(8.0)),
+                BorderColor(theme::BORDER_SUBTLE),
+                BackgroundColor(theme::SURFACE_PANEL),
+            ))
+            .with_children(|ctx| {
+                ctx.spawn((
+                    Text::new("ACTIVE ARSENAL"),
+                    TextFont {
+                        font_size: 11.0,
+                        ..default()
+                    },
+                    TextColor(theme::TEXT_MUTED),
+                ));
+                ctx.spawn((
+                    Node {
+                        width: Val::Px(1.0),
+                        height: Val::Px(26.0),
+                        ..default()
+                    },
+                    BackgroundColor(theme::BORDER_SUBTLE),
+                ));
+                spawn_loadout_tiles(ctx, &weapons_snap, &passives_snap, &icons, false, true);
+            });
+        });
+}
+
+fn spawn_upgrade_card(
+    row: &mut ChildBuilder,
+    index: usize,
+    choice: UpgradeKind,
+    player: &Player,
+    icons: &UpgradeIcons,
+) {
+    match choice {
+        UpgradeKind::Weapon(w) => {
+            let cur = player.weapon_level(w);
+            let next = cur + 1;
+            let is_new = cur == 0;
+            let is_overdrive_evo = next == WeaponKind::OVERDRIVE_LEVEL;
+            let is_apex_evo = next == WeaponKind::APEX_LEVEL;
+            let is_featured = is_new || is_overdrive_evo || is_apex_evo;
+            let next_tier = WeaponKind::tier_for_level(next);
+            let accent = if is_new {
+                theme::CYAN_BRIGHT
+            } else {
+                WeaponKind::tier_color(next_tier)
+            };
+
+            let header_left = if is_new {
+                "NEW WEAPON"
+            } else if is_apex_evo {
+                "LV.9 APEX EVOLUTION"
+            } else if is_overdrive_evo {
+                "LV.5 EVOLUTION"
+            } else if next_tier == 1 {
+                "OVERDRIVE UPGRADE"
+            } else {
+                "WEAPON UPGRADE"
+            };
+            let badge_pill: Option<&'static str> = if is_new {
+                Some("NEW ARSENAL")
+            } else if is_apex_evo {
+                Some("APEX MAX")
+            } else if is_overdrive_evo {
+                Some("OVERDRIVE")
+            } else {
+                None
+            };
+            let level_label = if is_new {
+                "UNLOCK // LV.1".to_string()
+            } else if is_apex_evo {
+                format!("LV.{}  ->  LV.{} // SOLAR GOLD", cur, next)
+            } else if is_overdrive_evo {
+                format!("LV.{}  ->  LV.{} // VIOLET", cur, next)
+            } else {
+                format!("LV.{}  ->  LV.{}", cur, next)
+            };
+            let action_label = if is_new {
+                "EQUIP WEAPON >>"
+            } else if is_apex_evo {
+                "ASCEND TO APEX >>"
+            } else if is_overdrive_evo {
+                "EVOLVE TO OVERDRIVE >>"
+            } else {
+                "UPGRADE >>"
+            };
+
+            let (normal_bg, hover_bg, normal_border, hover_border, normal_shadow, hover_shadow, border_w, banner_bg) =
+                if is_apex_evo {
+                    (
+                        Color::srgba(0.220, 0.155, 0.032, 0.98),
+                        Color::srgba(0.320, 0.225, 0.048, 1.0),
+                        accent,
+                        Color::WHITE,
+                        theme::with_alpha(accent, 0.52),
+                        theme::with_alpha(accent, 0.88),
+                        3.0,
+                        accent,
+                    )
+                } else if is_overdrive_evo {
+                    (
+                        Color::srgba(0.165, 0.055, 0.245, 0.98),
+                        Color::srgba(0.245, 0.085, 0.355, 1.0),
+                        accent,
+                        Color::WHITE,
+                        theme::with_alpha(accent, 0.48),
+                        theme::with_alpha(accent, 0.82),
+                        3.0,
+                        accent,
+                    )
+                } else if is_new {
+                    (
+                        Color::srgba(0.055, 0.145, 0.250, 0.98),
+                        Color::srgba(0.090, 0.225, 0.370, 1.0),
+                        theme::CYAN_BRIGHT,
+                        Color::WHITE,
+                        theme::with_alpha(theme::CYAN, 0.42),
+                        theme::with_alpha(theme::CYAN_BRIGHT, 0.75),
+                        3.0,
+                        theme::CYAN_BRIGHT,
+                    )
+                } else {
+                    (
+                        theme::SURFACE_PANEL_SOLID,
+                        theme::darken(accent, 0.22, 0.99),
+                        theme::with_alpha(accent, 0.78),
+                        accent,
+                        Color::srgba(0.0, 0.0, 0.0, 0.48),
+                        theme::with_alpha(accent, 0.50),
+                        2.0,
+                        accent,
+                    )
+                };
+
+            let mut card_cmd = row.spawn((
+                UpgradeCardButton {
+                    index,
+                    normal_bg,
+                    hover_bg,
+                    normal_border,
+                    hover_border,
+                    normal_shadow,
+                    hover_shadow,
+                },
+                Button,
+                Node {
+                    width: Val::Px(320.0),
+                    min_height: Val::Px(320.0),
+                    border: UiRect::all(Val::Px(border_w)),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+                BorderRadius::all(Val::Px(8.0)),
+                BorderColor(normal_border),
+                BackgroundColor(normal_bg),
+                card_shadow(normal_shadow, if is_featured { 24.0 } else { 16.0 }, 0.0, 6.0),
+            ));
+
+            if is_featured {
+                card_cmd.insert((
+                    NewWeaponCardPulse { color: accent },
+                    Outline {
+                        width: Val::Px(3.5),
+                        offset: Val::Px(3.0),
+                        color: theme::with_alpha(accent, 0.80),
+                    },
+                ));
+            }
+
+            card_cmd.with_children(|card| {
+                // Solid Neon Header Ribbon
+                card.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BorderRadius {
+                        top_left: Val::Px(5.0),
+                        top_right: Val::Px(5.0),
+                        bottom_left: Val::ZERO,
+                        bottom_right: Val::ZERO,
+                    },
+                    BackgroundColor(banner_bg),
+                ))
+                .with_children(|banner| {
+                    banner.spawn((
+                        Text::new(header_left),
+                        TextFont {
+                            font_size: 13.0,
+                            ..default()
+                        },
+                        TextColor(theme::TEXT_ON_NEON),
+                    ));
+                    if let Some(pill_text) = badge_pill {
+                        banner
+                            .spawn((
+                                Node {
+                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(4.0)),
+                                BackgroundColor(theme::TEXT_ON_NEON),
+                            ))
+                            .with_children(|pill| {
+                                pill.spawn((
+                                    Text::new(pill_text),
+                                    TextFont {
+                                        font_size: 10.5,
+                                        ..default()
+                                    },
+                                    TextColor(accent),
+                                ));
+                            });
+                    } else {
+                        banner.spawn((
+                            Text::new(w.shape_tag()),
+                            TextFont {
+                                font_size: 11.0,
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.03, 0.10, 0.16)),
+                        ));
+                    }
+                });
+
+                // Card Body
+                card.spawn(Node {
+                    flex_grow: 1.0,
+                    padding: UiRect::all(Val::Px(18.0)),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceBetween,
+                    row_gap: Val::Px(16.0),
+                    ..default()
+                })
+                .with_children(|body| {
+                    body.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(14.0),
+                        ..default()
+                    })
+                    .with_children(|top| {
+                        // Icon + Title + 9-Level Evolution Pips
+                        top.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(14.0),
+                            ..default()
+                        })
+                        .with_children(|hdr| {
+                            hdr.spawn((
+                                Node {
+                                    width: Val::Px(70.0),
+                                    height: Val::Px(70.0),
+                                    min_width: Val::Px(70.0),
+                                    min_height: Val::Px(70.0),
+                                    border: UiRect::all(Val::Px(2.0)),
+                                    padding: UiRect::all(Val::Px(3.0)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(6.0)),
+                                BorderColor(accent),
+                                BackgroundColor(theme::SURFACE_DEEP),
+                            ))
+                            .with_children(|ib| {
+                                ib.spawn((
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        height: Val::Percent(100.0),
+                                        ..default()
+                                    },
+                                    ImageNode::new(icons.for_upgrade(choice)),
+                                ));
+                            });
+
+                            hdr.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::FlexStart,
+                                row_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|col| {
+                                col.spawn((
+                                    Text::new(w.name()),
+                                    TextFont {
+                                        font_size: 19.0,
+                                        ..default()
+                                    },
+                                    TextColor(Color::WHITE),
+                                ));
+                                col.spawn((
+                                    Text::new(level_label),
+                                    TextFont {
+                                        font_size: 11.5,
+                                        ..default()
+                                    },
+                                    TextColor(accent),
+                                ));
+                                spawn_weapon_level_pips(col, cur, true, 13.0, 6.0, 3.0, 3.5);
+                            });
+                        });
+
+                        // Recessed Description Well
+                        top.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            BorderRadius::all(Val::Px(6.0)),
+                            BorderColor(theme::with_alpha(accent, 0.28)),
+                            BackgroundColor(theme::SURFACE_DEEP),
+                        ))
+                        .with_children(|desc_box| {
+                            desc_box.spawn((
+                                Text::new(w.description(next)),
+                                TextFont {
+                                    font_size: 14.2,
+                                    ..default()
+                                },
+                                TextColor(theme::TEXT_PRIMARY),
+                            ));
+                        });
+                    });
+
+                    // Action Footer
+                    body.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                            border: UiRect::all(Val::Px(if is_featured { 1.5 } else { 1.0 })),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BorderRadius::all(Val::Px(5.0)),
+                        BorderColor(if is_featured {
+                            accent
+                        } else {
+                            theme::with_alpha(accent, 0.48)
+                        }),
+                        BackgroundColor(if is_featured {
+                            accent
+                        } else {
+                            theme::darken(accent, 0.18, 0.72)
+                        }),
+                    ))
+                    .with_children(|footer| {
+                        footer.spawn((
+                            Text::new(action_label),
+                            TextFont {
+                                font_size: 13.0,
+                                ..default()
+                            },
+                            TextColor(if is_featured {
+                                theme::TEXT_ON_NEON
+                            } else {
+                                accent
+                            }),
+                        ));
+                    });
+                });
+            });
+        }
+
+        UpgradeKind::Passive(_) | UpgradeKind::HealBurst => {
+            let (header_left, header_right, title, level_label, desc, accent, cur_lvl, max_lvl, footer_label) =
+                match choice {
+                    UpgradeKind::Passive(p) => {
+                        let cur = player.passive_level(p);
+                        (
+                            "PASSIVE MODULE",
+                            "SYSTEM",
+                            p.name().to_string(),
+                            format!("RANK {}  ->  {}", cur, cur + 1),
+                            p.description().to_string(),
+                            p.color(),
+                            Some(cur),
+                            PassiveKind::MAX_LEVEL,
+                            "INSTALL MODULE >>",
+                        )
+                    }
+                    UpgradeKind::HealBurst => (
+                        "EMERGENCY UTILITY",
+                        "REPAIR",
+                        "NANO HULL REPAIR".to_string(),
+                        "+50 HP INSTANT".to_string(),
+                        "Restores +50 Hull Integrity immediately.".to_string(),
+                        theme::EMERALD,
+                        None,
+                        0,
+                        "REPAIR HULL >>",
+                    ),
+                    UpgradeKind::Weapon(_) => unreachable!(),
+                };
+
+            let normal_bg = theme::SURFACE_PANEL_SOLID;
+            let hover_bg = theme::darken(accent, 0.16, 0.98);
+            let normal_border = theme::with_alpha(accent, 0.68);
+            let hover_border = accent;
+            let normal_shadow = Color::srgba(0.0, 0.0, 0.0, 0.48);
+            let hover_shadow = theme::with_alpha(accent, 0.46);
+
+            row.spawn((
+                UpgradeCardButton {
+                    index,
+                    normal_bg,
+                    hover_bg,
+                    normal_border,
+                    hover_border,
+                    normal_shadow,
+                    hover_shadow,
+                },
+                Button,
+                Node {
+                    width: Val::Px(320.0),
+                    min_height: Val::Px(320.0),
+                    border: UiRect::all(Val::Px(2.0)),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+                BorderRadius::all(Val::Px(10.0)),
+                BorderColor(normal_border),
+                BackgroundColor(normal_bg),
+                card_shadow(normal_shadow, 16.0, 0.0, 6.0),
+            ))
+            .with_children(|card| {
+                // Dark Tinted Header Strip with Accent Left Pip
+                card.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+                        border: UiRect::bottom(Val::Px(1.0)),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BorderRadius {
+                        top_left: Val::Px(8.0),
+                        top_right: Val::Px(8.0),
+                        bottom_left: Val::ZERO,
+                        bottom_right: Val::ZERO,
+                    },
+                    BorderColor(theme::with_alpha(accent, 0.35)),
+                    BackgroundColor(theme::darken(accent, 0.13, 0.94)),
+                ))
+                .with_children(|banner| {
+                    banner
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|left| {
+                            left.spawn((
+                                Node {
+                                    width: Val::Px(6.0),
+                                    height: Val::Px(6.0),
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(3.0)),
+                                BackgroundColor(accent),
+                            ));
+                            left.spawn((
+                                Text::new(header_left),
+                                TextFont {
+                                    font_size: 12.0,
+                                    ..default()
+                                },
+                                TextColor(accent),
+                            ));
+                        });
+                    banner.spawn((
+                        Text::new(header_right),
+                        TextFont {
+                            font_size: 11.0,
+                            ..default()
+                        },
+                        TextColor(theme::TEXT_MUTED),
+                    ));
+                });
+
+                // Card Body
+                card.spawn(Node {
+                    flex_grow: 1.0,
+                    padding: UiRect::all(Val::Px(18.0)),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceBetween,
+                    row_gap: Val::Px(16.0),
+                    ..default()
+                })
+                .with_children(|body| {
+                    body.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(14.0),
+                        ..default()
+                    })
+                    .with_children(|top| {
+                        // Circular Medallion + Title + Rank Pips
+                        top.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(14.0),
+                            ..default()
+                        })
+                        .with_children(|hdr| {
+                            hdr.spawn((
+                                Node {
+                                    width: Val::Px(70.0),
+                                    height: Val::Px(70.0),
+                                    min_width: Val::Px(70.0),
+                                    min_height: Val::Px(70.0),
+                                    border: UiRect::all(Val::Px(2.0)),
+                                    padding: UiRect::all(Val::Px(3.0)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(35.0)),
+                                BorderColor(accent),
+                                BackgroundColor(theme::SURFACE_DEEP),
+                            ))
+                            .with_children(|ib| {
+                                ib.spawn((
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        height: Val::Percent(100.0),
+                                        ..default()
+                                    },
+                                    ImageNode::new(icons.for_upgrade(choice)),
+                                ));
+                            });
+
+                            hdr.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::FlexStart,
+                                row_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|col| {
+                                col.spawn((
+                                    Text::new(title),
+                                    TextFont {
+                                        font_size: 18.5,
+                                        ..default()
+                                    },
+                                    TextColor(theme::TEXT_PRIMARY),
+                                ));
+                                col.spawn((
+                                    Text::new(level_label),
+                                    TextFont {
+                                        font_size: 12.0,
+                                        ..default()
+                                    },
+                                    TextColor(accent),
+                                ));
+                                if let Some(cur) = cur_lvl {
+                                    spawn_level_pips(
+                                        col,
+                                        cur,
+                                        max_lvl,
+                                        true,
+                                        accent,
+                                        Color::WHITE,
+                                        theme::with_alpha(accent, 0.18),
+                                        22.0,
+                                        6.0,
+                                        5.0,
+                                    );
+                                }
+                            });
+                        });
+
+                        // Recessed Description Well
+                        top.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            BorderRadius::all(Val::Px(6.0)),
+                            BorderColor(theme::with_alpha(accent, 0.24)),
+                            BackgroundColor(theme::SURFACE_DEEP),
+                        ))
+                        .with_children(|desc_box| {
+                            desc_box.spawn((
+                                Text::new(desc),
+                                TextFont {
+                                    font_size: 14.5,
+                                    ..default()
+                                },
+                                TextColor(theme::TEXT_PRIMARY),
+                            ));
+                        });
+                    });
+
+                    // Action Footer
+                    body.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BorderRadius::all(Val::Px(6.0)),
+                        BorderColor(theme::with_alpha(accent, 0.42)),
+                        BackgroundColor(theme::darken(accent, 0.14, 0.65)),
+                    ))
+                    .with_children(|footer| {
+                        footer.spawn((
+                            Text::new(footer_label),
+                            TextFont {
+                                font_size: 12.5,
+                                ..default()
+                            },
+                            TextColor(accent),
+                        ));
+                    });
+                });
+            });
+        }
+    }
+}
+
+pub fn level_up_input(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut selection: ResMut<LevelUpSelection>,
+    mut select_ev: EventWriter<SelectUpgradeEvent>,
+    mut cards_q: Query<(
+        Ref<Interaction>,
+        &UpgradeCardButton,
+        &mut BackgroundColor,
+        &mut BorderColor,
+        &mut BoxShadow,
+    )>,
+    mut new_pulse_q: Query<(&mut Outline, &NewWeaponCardPulse)>,
+) {
+    // Animate outer neon halo pulse on NEW WEAPON & LV.5 / LV.9 EVOLUTION cards
+    let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 5.0).sin();
+    for (mut outline, card_pulse) in new_pulse_q.iter_mut() {
+        outline.width = Val::Px(3.0 + pulse * 2.5);
+        outline.offset = Val::Px(2.5 + pulse * 1.5);
+        let c = card_pulse.color.to_srgba();
+        outline.color = Color::srgba(
+            (c.red + pulse * 0.15).min(1.0),
+            (c.green + pulse * 0.15).min(1.0),
+            (c.blue + pulse * 0.15).min(1.0),
+            0.45 + pulse * 0.48,
+        );
+    }
+
+    // Instant hotkeys [1], [2], [3]
+    if keys.just_pressed(KeyCode::Digit1) || keys.just_pressed(KeyCode::Numpad1) {
+        select_ev.send(SelectUpgradeEvent(0));
+        return;
+    }
+    if keys.just_pressed(KeyCode::Digit2) || keys.just_pressed(KeyCode::Numpad2) {
+        select_ev.send(SelectUpgradeEvent(1));
+        return;
+    }
+    if keys.just_pressed(KeyCode::Digit3) || keys.just_pressed(KeyCode::Numpad3) {
+        select_ev.send(SelectUpgradeEvent(2));
+        return;
+    }
+
+    // Keyboard card navigation (Left/Right or A/D + Enter)
+    if keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA) {
+        selection.focused = Some(match selection.focused {
+            Some(idx) => (idx + 2) % 3,
+            None => 0,
+        });
+    } else if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD) {
+        selection.focused = Some(match selection.focused {
+            Some(idx) => (idx + 1) % 3,
+            None => 0,
+        });
+    }
+
+    if keys.just_pressed(KeyCode::Enter) {
+        if let Some(idx) = selection.focused {
+            select_ev.send(SelectUpgradeEvent(idx));
+            return;
+        }
+    }
+
+    // Mouse interaction (only reacts on change so keyboard focus doesn't fight a stationary cursor)
+    for (interaction, card, _, _, _) in cards_q.iter() {
+        if !interaction.is_changed() {
+            continue;
+        }
+        match *interaction {
+            Interaction::Pressed => {
+                select_ev.send(SelectUpgradeEvent(card.index));
+                return;
+            }
+            Interaction::Hovered => {
+                selection.focused = Some(card.index);
+            }
+            Interaction::None => {
+                if selection.focused == Some(card.index) {
+                    selection.focused = None;
+                }
+            }
+        }
+    }
+
+    for (_, card, mut bg, mut border, mut shadow) in cards_q.iter_mut() {
+        let highlighted = selection.focused == Some(card.index);
+        if highlighted {
+            *bg = BackgroundColor(card.hover_bg);
+            *border = BorderColor(card.hover_border);
+            shadow.color = card.hover_shadow;
+            shadow.blur_radius = Val::Px(26.0);
+        } else {
+            *bg = BackgroundColor(card.normal_bg);
+            *border = BorderColor(card.normal_border);
+            shadow.color = card.normal_shadow;
+            shadow.blur_radius = Val::Px(16.0);
+        }
+    }
+}
+
+// ===========================================================================
+// PAUSE OVERLAY (TACTICAL COMMAND CENTER)
+// ===========================================================================
+pub fn spawn_pause_ui(
+    mut commands: Commands,
+    run: Res<RunData>,
+    icons: Res<UpgradeIcons>,
+    player_q: Query<&Player>,
+) {
+    let mins = (run.elapsed as u32) / 60;
+    let secs = (run.elapsed as u32) % 60;
+    let player_opt = player_q.get_single().ok();
+
+    commands
+        .spawn((
+            PauseRoot,
+            GlobalZIndex(100),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(theme::SCRIM_MODAL),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node {
+                    width: Val::Px(540.0),
+                    padding: UiRect::axes(Val::Px(30.0), Val::Px(26.0)),
+                    border: UiRect {
+                        top: Val::Px(3.0),
+                        left: Val::Px(1.5),
+                        right: Val::Px(1.5),
+                        bottom: Val::Px(1.5),
+                    },
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(18.0),
+                    ..default()
+                },
+                BorderRadius::all(Val::Px(10.0)),
+                BorderColor(theme::with_alpha(theme::CYAN, 0.62)),
+                BackgroundColor(theme::SURFACE_PANEL_SOLID),
+                card_shadow(Color::srgba(0.0, 0.0, 0.0, 0.72), 32.0, 2.0, 10.0),
+            ))
+            .with_children(|modal| {
+                // Header
+                modal
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(4.0),
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn((
+                            Text::new("// SIMULATION SUSPENDED //"),
+                            TextFont {
+                                font_size: 11.0,
+                                ..default()
+                            },
+                            TextColor(theme::TEXT_MUTED),
+                        ));
+                        hdr.spawn((
+                            Text::new("SYSTEM PAUSED"),
+                            TextFont {
+                                font_size: 38.0,
+                                ..default()
+                            },
+                            TextColor(theme::CYAN),
+                        ));
+                    });
+
+                // 4-Tile Telemetry Row
+                modal
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(10.0),
+                        ..default()
+                    })
+                    .with_children(|stats| {
+                        spawn_stat_tile(stats, "TIME", format!("{:02}:{:02}", mins, secs), None, theme::TEXT_PRIMARY);
+                        spawn_stat_tile(stats, "WAVE", format!("{:02}", run.wave_index.max(1)), None, theme::CYAN);
+                        spawn_stat_tile(stats, "LEVEL", format!("{:02}", run.level), None, theme::CYAN_BRIGHT);
+                        spawn_stat_tile(stats, "PURGED", format!("{}", run.kills), None, theme::MAGENTA);
+                    });
+
+                // Live Pilot Modifiers + Active Loadout
+                if let Some(player) = player_opt {
+                    let dmg_pct = (player.damage_mult * 100.0).round() as i32;
+                    let cdr_pct = ((1.0 - player.cooldown_mult) * 100.0).round().max(0.0) as i32;
+                    let weapons_snap: Vec<(WeaponKind, u32)> =
+                        player.weapons.iter().map(|w| (w.kind, w.level)).collect();
+                    let passives_snap: Vec<(PassiveKind, u32)> =
+                        player.passives.iter().map(|p| (p.kind, p.level)).collect();
+
+                    // Compact Stat Chips
+                    modal
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            BorderRadius::all(Val::Px(6.0)),
+                            BorderColor(theme::BORDER_SUBTLE),
+                            BackgroundColor(theme::SURFACE_DEEP),
+                        ))
+                        .with_children(|chips| {
+                            for (lbl, val, col) in [
+                                ("DMG", format!("{}%", dmg_pct), theme::CRIMSON_BRIGHT),
+                                ("HASTE", format!("-{}% CD", cdr_pct), theme::AMBER),
+                                ("SPEED", format!("{:.1}", player.move_speed), theme::CYAN_BRIGHT),
+                                ("MAGNET", format!("{:.1}m", player.pickup_radius), Color::srgb(0.78, 0.56, 1.0)),
+                            ] {
+                                chips
+                                    .spawn(Node {
+                                        flex_direction: FlexDirection::Row,
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(5.0),
+                                        ..default()
+                                    })
+                                    .with_children(|c| {
+                                        c.spawn((
+                                            Text::new(lbl),
+                                            TextFont { font_size: 10.5, ..default() },
+                                            TextColor(theme::TEXT_MUTED),
+                                        ));
+                                        c.spawn((
+                                            Text::new(val),
+                                            TextFont { font_size: 12.5, ..default() },
+                                            TextColor(col),
+                                        ));
+                                    });
+                            }
+                        });
+
+                    // Loadout Icon Strip
+                    modal
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|sec| {
+                            sec.spawn((
+                                Text::new("EQUIPPED LOADOUT"),
+                                TextFont { font_size: 10.5, ..default() },
+                                TextColor(theme::TEXT_MUTED),
+                            ));
+                            spawn_loadout_tiles(sec, &weapons_snap, &passives_snap, &icons, false, true);
+                        });
+                }
+
+                // Action Buttons
+                modal
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        margin: UiRect::top(Val::Px(4.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(10.0),
+                        ..default()
+                    })
+                    .with_children(|actions| {
+                        spawn_menu_button(
+                            actions,
+                            ResumeButton,
+                            "RESUME RUN",
+                            theme::CYAN,
+                            true,
+                            true,
+                        );
+
+                        actions
+                            .spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                column_gap: Val::Px(10.0),
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                row.spawn(Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: Val::Px(0.0),
+                                    ..default()
+                                })
+                                .with_children(|slot| {
+                                    spawn_menu_button(
+                                        slot,
+                                        RestartButton,
+                                        "RESTART",
+                                        theme::MAGENTA,
+                                        false,
+                                        true,
+                                    );
+                                });
+                                row.spawn(Node {
+                                    flex_grow: 1.0,
+                                    flex_basis: Val::Px(0.0),
+                                    ..default()
+                                })
+                                .with_children(|slot| {
+                                    spawn_menu_button(
+                                        slot,
+                                        TitleButton,
+                                        "TITLE SCREEN",
+                                        theme::TEXT_SECONDARY,
+                                        false,
+                                        true,
+                                    );
+                                });
+                            });
+                    });
+            });
+        });
+}
+
+pub fn pause_input(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut next_state: ResMut<NextState<GameState>>,
+    mut start_ev: EventWriter<StartNewRunEvent>,
+    mut title_ev: EventWriter<ReturnToTitleEvent>,
+    mut btns_q: Query<(
+        Ref<Interaction>,
+        &MenuButtonStyle,
+        &mut BackgroundColor,
+        &mut BorderColor,
+        Option<&mut BoxShadow>,
+        Option<&PulseGlow>,
+        Option<&ResumeButton>,
+        Option<&RestartButton>,
+        Option<&TitleButton>,
+    )>,
+) {
+    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyP) {
+        next_state.set(GameState::Playing);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyR) {
+        start_ev.send(StartNewRunEvent);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyT) {
+        title_ev.send(ReturnToTitleEvent);
+        return;
+    }
+
+    let t = time.elapsed_secs();
+    for (interaction, style, mut bg, mut border, mut shadow, pulse, is_resume, is_restart, is_title) in
+        btns_q.iter_mut()
+    {
+        if interaction.is_changed() {
+            apply_button_interaction(*interaction, style, &mut bg, &mut border, shadow.as_deref_mut());
+            if *interaction == Interaction::Pressed {
+                if is_resume.is_some() {
+                    next_state.set(GameState::Playing);
+                } else if is_restart.is_some() {
+                    start_ev.send(StartNewRunEvent);
+                } else if is_title.is_some() {
+                    title_ev.send(ReturnToTitleEvent);
+                }
+            }
+        } else if *interaction == Interaction::None {
+            if let (Some(s), Some(p)) = (shadow.as_deref_mut(), pulse) {
+                let wave = 0.5 + 0.5 * (t * p.speed).sin();
+                s.blur_radius = Val::Px(p.min_blur + (p.max_blur - p.min_blur) * wave);
+                s.color = theme::with_alpha(p.color, p.min_alpha + (p.max_alpha - p.min_alpha) * wave);
+            }
+        }
+    }
+}
+
+pub fn playing_pause_toggle(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut next_state: ResMut<NextState<GameState>>,
+) {
+    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyP) {
+        next_state.set(GameState::Paused);
+    }
+}
+
+// ===========================================================================
+// GAME OVER SCREEN (POST-MORTEM DEBRIEF)
+// ===========================================================================
+pub fn spawn_game_over_ui(
+    mut commands: Commands,
+    run: Res<RunData>,
+    icons: Res<UpgradeIcons>,
+    player_q: Query<&Player>,
+) {
+    let mins = (run.elapsed as u32) / 60;
+    let secs = (run.elapsed as u32) % 60;
+    let b_mins = (run.best_time as u32) / 60;
+    let b_secs = (run.best_time as u32) % 60;
+
+    let new_time_record = run.elapsed > 0.0 && run.elapsed >= run.best_time;
+    let new_kill_record = run.kills > 0 && run.kills >= run.best_kills;
+    let is_new_record = new_time_record || new_kill_record;
+
+    commands
+        .spawn((
+            GameOverRoot,
+            GlobalZIndex(100),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(theme::SCRIM_MODAL),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node {
+                    width: Val::Px(600.0),
+                    padding: UiRect::axes(Val::Px(32.0), Val::Px(28.0)),
+                    border: UiRect {
+                        top: Val::Px(3.0),
+                        left: Val::Px(1.5),
+                        right: Val::Px(1.5),
+                        bottom: Val::Px(1.5),
+                    },
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(18.0),
+                    ..default()
+                },
+                BorderRadius::all(Val::Px(10.0)),
+                BorderColor(theme::with_alpha(theme::CRIMSON, 0.72)),
+                BackgroundColor(theme::SURFACE_PANEL_SOLID),
+                card_shadow(theme::with_alpha(theme::CRIMSON, 0.28), 34.0, 2.0, 10.0),
+            ))
+            .with_children(|modal| {
+                // Header
+                modal
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn((
+                            Text::new("// CRITICAL HULL FAILURE //"),
+                            TextFont {
+                                font_size: 11.5,
+                                ..default()
+                            },
+                            TextColor(theme::CRIMSON_BRIGHT),
+                        ));
+                        hdr.spawn((
+                            Text::new("CORE SHATTERED"),
+                            TextFont {
+                                font_size: 48.0,
+                                ..default()
+                            },
+                            TextColor(theme::CRIMSON),
+                        ));
+
+                        if is_new_record {
+                            hdr.spawn((
+                                Node {
+                                    padding: UiRect::axes(Val::Px(12.0), Val::Px(3.5)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(12.0)),
+                                BorderColor(theme::AMBER),
+                                BackgroundColor(theme::darken(theme::AMBER, 0.22, 0.90)),
+                            ))
+                            .with_children(|badge| {
+                                badge.spawn((
+                                    Text::new("NEW PERSONAL RECORD"),
+                                    TextFont {
+                                        font_size: 11.5,
+                                        ..default()
+                                    },
+                                    TextColor(theme::AMBER),
+                                ));
+                            });
+                        }
+                    });
+
+                // 4-Tile Telemetry Grid
+                modal
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(10.0),
+                        ..default()
+                    })
+                    .with_children(|grid| {
+                        spawn_stat_tile(
+                            grid,
+                            "SURVIVAL",
+                            format!("{:02}:{:02}", mins, secs),
+                            Some(format!("BEST {:02}:{:02}", b_mins, b_secs)),
+                            theme::TEXT_PRIMARY,
+                        );
+                        spawn_stat_tile(
+                            grid,
+                            "PURGED",
+                            format!("{}", run.kills),
+                            Some(format!("BEST {}", run.best_kills)),
+                            theme::MAGENTA,
+                        );
+                        spawn_stat_tile(
+                            grid,
+                            "LEVEL",
+                            format!("{:02}", run.level),
+                            Some(format!("WAVE {:02}", run.wave_index.max(1))),
+                            theme::CYAN,
+                        );
+                        spawn_stat_tile(
+                            grid,
+                            "BOSSES",
+                            format!("{}", run.bosses_defeated),
+                            Some("DREADNOUGHTS".to_string()),
+                            theme::AMBER,
+                        );
+                    });
+
+                // Final Build Showcase
+                if let Ok(player) = player_q.get_single() {
+                    let weapons_snap: Vec<(WeaponKind, u32)> =
+                        player.weapons.iter().map(|w| (w.kind, w.level)).collect();
+                    let passives_snap: Vec<(PassiveKind, u32)> =
+                        player.passives.iter().map(|p| (p.kind, p.level)).collect();
+
+                    modal
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                row_gap: Val::Px(8.0),
+                                ..default()
+                            },
+                            BorderRadius::all(Val::Px(8.0)),
+                            BorderColor(theme::BORDER_SUBTLE),
+                            BackgroundColor(theme::SURFACE_DEEP),
+                        ))
+                        .with_children(|build| {
+                            build.spawn((
+                                Text::new("FINAL ARSENAL CONFIGURATION"),
+                                TextFont {
+                                    font_size: 10.5,
+                                    ..default()
+                                },
+                                TextColor(theme::TEXT_MUTED),
+                            ));
+                            spawn_loadout_tiles(build, &weapons_snap, &passives_snap, &icons, false, false);
+                        });
+                }
+
+                // Action Buttons
+                modal
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        margin: UiRect::top(Val::Px(4.0)),
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(12.0),
+                        ..default()
+                    })
+                    .with_children(|actions| {
+                        actions
+                            .spawn(Node {
+                                flex_grow: 1.35,
+                                flex_basis: Val::Px(0.0),
+                                ..default()
+                            })
+                            .with_children(|slot| {
+                                spawn_menu_button(
+                                    slot,
+                                    RestartButton,
+                                    "REBOOT GRID",
+                                    theme::CYAN,
+                                    true,
+                                    true,
+                                );
+                            });
+                        actions
+                            .spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                ..default()
+                            })
+                            .with_children(|slot| {
+                                spawn_menu_button(
+                                    slot,
+                                    TitleButton,
+                                    "TITLE SCREEN",
+                                    theme::TEXT_SECONDARY,
+                                    false,
+                                    true,
+                                );
+                            });
+                    });
+            });
+        });
+}
+
+pub fn game_over_input(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut start_ev: EventWriter<StartNewRunEvent>,
+    mut title_ev: EventWriter<ReturnToTitleEvent>,
+    mut btns_q: Query<(
+        Ref<Interaction>,
+        &MenuButtonStyle,
+        &mut BackgroundColor,
+        &mut BorderColor,
+        Option<&mut BoxShadow>,
+        Option<&PulseGlow>,
+        Option<&RestartButton>,
+        Option<&TitleButton>,
+    )>,
+) {
+    if keys.just_pressed(KeyCode::KeyR)
+        || keys.just_pressed(KeyCode::Enter)
+        || keys.just_pressed(KeyCode::Space)
+    {
+        start_ev.send(StartNewRunEvent);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyT) || keys.just_pressed(KeyCode::Escape) {
+        title_ev.send(ReturnToTitleEvent);
+        return;
+    }
+
+    let t = time.elapsed_secs();
+    for (interaction, style, mut bg, mut border, mut shadow, pulse, is_restart, is_title) in
+        btns_q.iter_mut()
+    {
+        if interaction.is_changed() {
+            apply_button_interaction(*interaction, style, &mut bg, &mut border, shadow.as_deref_mut());
+            if *interaction == Interaction::Pressed {
+                if is_restart.is_some() {
+                    start_ev.send(StartNewRunEvent);
+                } else if is_title.is_some() {
+                    title_ev.send(ReturnToTitleEvent);
+                }
+            }
+        } else if *interaction == Interaction::None {
+            if let (Some(s), Some(p)) = (shadow.as_deref_mut(), pulse) {
+                let wave = 0.5 + 0.5 * (t * p.speed).sin();
+                s.blur_radius = Val::Px(p.min_blur + (p.max_blur - p.min_blur) * wave);
+                s.color = theme::with_alpha(p.color, p.min_alpha + (p.max_alpha - p.min_alpha) * wave);
+            }
+        }
+    }
+}
