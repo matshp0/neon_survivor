@@ -257,6 +257,256 @@ fn render_glyph(size: u32, accent: Color, sdf: impl Fn(Vec2) -> (f32, f32)) -> I
 }
 
 /// Renders the 3D Main Menu sky gradient (#05031A -> #120733 @ 40% -> #2B0B4A @ 59%+) with crisp stars.
+fn render_menu_sky() -> Image {
+    let w = 640u32;
+    let h = 360u32;
+    let mut data = vec![0u8; (w * h * 4) as usize];
+
+    let c_top = Vec3::new(0x05 as f32 / 255.0, 0x03 as f32 / 255.0, 0x1A as f32 / 255.0);
+    let c_mid = Vec3::new(0x12 as f32 / 255.0, 0x07 as f32 / 255.0, 0x33 as f32 / 255.0);
+    let c_hor = Vec3::new(0x2B as f32 / 255.0, 0x0B as f32 / 255.0, 0x4A as f32 / 255.0);
+    let c_star = Vec3::new(0xCF as f32 / 255.0, 0xC9 as f32 / 255.0, 1.0);
+
+    // Exact 12 star coordinates from main-menu.html (1920x1080 space)
+    let stars: [(f32, f32, f32, f32); 12] = [
+        (210.0 / 1920.0, 80.0 / 1080.0, 1.8, 0.75),
+        (480.0 / 1920.0, 40.0 / 1080.0, 1.3, 0.55),
+        (760.0 / 1920.0, 120.0 / 1080.0, 1.8, 0.65),
+        (1040.0 / 1920.0, 60.0 / 1080.0, 1.3, 0.65),
+        (1210.0 / 1920.0, 150.0 / 1080.0, 2.2, 0.55),
+        (1500.0 / 1920.0, 70.0 / 1080.0, 1.8, 0.85),
+        (1760.0 / 1920.0, 130.0 / 1080.0, 1.3, 0.65),
+        (1860.0 / 1920.0, 40.0 / 1080.0, 1.8, 0.55),
+        (1650.0 / 1920.0, 260.0 / 1080.0, 1.3, 0.55),
+        (1110.0 / 1920.0, 300.0 / 1080.0, 1.3, 0.45),
+        (940.0 / 1920.0, 220.0 / 1080.0, 1.8, 0.55),
+        (1380.0 / 1920.0, 210.0 / 1080.0, 1.3, 0.65),
+    ];
+
+    for py in 0..h {
+        let v = (py as f32 + 0.5) / h as f32;
+        let base = if v < 0.40 {
+            c_top.lerp(c_mid, v / 0.40)
+        } else if v < 0.59 {
+            c_mid.lerp(c_hor, (v - 0.40) / 0.19)
+        } else {
+            c_hor
+        };
+
+        for px in 0..w {
+            let u = (px as f32 + 0.5) / w as f32;
+            let mut col = base;
+            if v < 0.56 {
+                for &(su, sv, rad_px, opacity) in &stars {
+                    let dx = (u - su) * w as f32;
+                    let dy = (v - sv) * h as f32;
+                    let d = (dx * dx + dy * dy).sqrt();
+                    let r = rad_px * 0.55;
+                    if d < r + 1.2 {
+                        let a = smoothstep(r + 0.9, r * 0.25, d) * opacity;
+                        col = col.lerp(c_star, a);
+                    }
+                }
+            }
+            let idx = ((py * w + px) * 4) as usize;
+            data[idx] = (col.x.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 1] = (col.y.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 2] = (col.z.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+
+    Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// Renders the synthwave striped gradient sun (#FFE66B -> #FF8A3D @ 48% -> #FF2BD6) with transparent cut-out bands.
+fn render_menu_sun() -> Image {
+    let size = 512u32;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+
+    let c_top = Vec3::new(1.0, 0xE6 as f32 / 255.0, 0x6B as f32 / 255.0);
+    let c_mid = Vec3::new(1.0, 0x8A as f32 / 255.0, 0x3D as f32 / 255.0);
+    let c_bot = Vec3::new(1.0, 0x2B as f32 / 255.0, 0xD6 as f32 / 255.0);
+
+    // Exact scanline stripe positions/heights relative to the 480px sun disc (top=230)
+    let stripes: [(f32, f32); 4] = [
+        ((508.0 - 230.0) / 480.0, 5.0 / 480.0),
+        ((540.0 - 230.0) / 480.0, 8.0 / 480.0),
+        ((572.0 - 230.0) / 480.0, 11.0 / 480.0),
+        ((604.0 - 230.0) / 480.0, 15.0 / 480.0),
+    ];
+
+    let disc_r = 0.94_f32;
+    let inv = 2.0 / size as f32;
+
+    for py in 0..size {
+        // v_disc in [0, 1] from top edge of disc to bottom edge of disc
+        let y_norm = (py as f32 + 0.5) * inv - 1.0; // -1 top, +1 bottom
+        let t = ((y_norm / disc_r) * 0.5 + 0.5).clamp(0.0, 1.0);
+        let col = if t < 0.48 {
+            c_top.lerp(c_mid, t / 0.48)
+        } else {
+            c_mid.lerp(c_bot, (t - 0.48) / 0.52)
+        };
+
+        // Cut-out scanline mask
+        let mut stripe_mask = 1.0_f32;
+        for &(st, sh) in &stripes {
+            let center = st + sh * 0.5;
+            let dist_from_band = (t - center).abs() - sh * 0.5;
+            let keep = smoothstep(-0.0025, 0.0025, dist_from_band);
+            stripe_mask = stripe_mask.min(keep);
+        }
+
+        for px in 0..size {
+            let x_norm = (px as f32 + 0.5) * inv - 1.0;
+            let dist = (x_norm * x_norm + y_norm * y_norm).sqrt();
+            let disc_alpha = smoothstep(disc_r + 0.008, disc_r - 0.008, dist);
+            let alpha = (disc_alpha * stripe_mask).clamp(0.0, 1.0);
+
+            let idx = ((py * size + px) * 4) as usize;
+            data[idx] = (col.x.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 1] = (col.y.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 2] = (col.z.clamp(0.0, 1.0) * 255.0) as u8;
+            data[idx + 3] = (alpha * 255.0) as u8;
+        }
+    }
+
+    Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// Renders a vertical horizon haze fade (#2B0B4A -> transparent) to soften the distant floor grid.
+fn render_menu_haze() -> Image {
+    let w = 16u32;
+    let h = 256u32;
+    let mut data = vec![0u8; (w * h * 4) as usize];
+    for py in 0..h {
+        let v = (py as f32 + 0.5) / h as f32;
+        let alpha = (1.0 - v).clamp(0.0, 1.0).powf(1.65);
+        for px in 0..w {
+            let idx = ((py * w + px) * 4) as usize;
+            data[idx] = 0x2B;
+            data[idx + 1] = 0x0B;
+            data[idx + 2] = 0x4A;
+            data[idx + 3] = (alpha * 255.0) as u8;
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// Renders the soft cyan (#22F0FF) radial hover glow sitting on the floor beneath the hero ship.
+fn render_menu_hover_glow() -> Image {
+    let size = 256u32;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    let inv = 2.0 / size as f32;
+    for py in 0..size {
+        let y = (py as f32 + 0.5) * inv - 1.0;
+        for px in 0..size {
+            let x = (px as f32 + 0.5) * inv - 1.0;
+            let r = (x * x + y * y).sqrt();
+            let falloff = (1.0 - r).clamp(0.0, 1.0).powf(2.0);
+            let alpha = (falloff * 0.62).clamp(0.0, 1.0);
+            let idx = ((py * size + px) * 4) as usize;
+            data[idx] = 0x22;
+            data[idx + 1] = 0xF0;
+            data[idx + 2] = 0xFF;
+            data[idx + 3] = (alpha * 255.0) as u8;
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// Renders a crisp anti-aliased #07041A play triangle for the primary Start Run button.
+fn render_play_triangle() -> Image {
+    let size = 48u32;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    let inv = 2.0 / size as f32;
+    for py in 0..size {
+        for px in 0..size {
+            let p = Vec2::new(
+                (px as f32 + 0.5) * inv - 1.0,
+                1.0 - (py as f32 + 0.5) * inv,
+            );
+            let d = sd_triangle(
+                p,
+                Vec2::new(-0.72, 0.80),
+                Vec2::new(-0.72, -0.80),
+                Vec2::new(0.80, 0.0),
+            );
+            let alpha = smoothstep(0.04, -0.02, d);
+            let idx = ((py * size + px) * 4) as usize;
+            data[idx] = 0x07;
+            data[idx + 1] = 0x04;
+            data[idx + 2] = 0x1A;
+            data[idx + 3] = (alpha * 255.0) as u8;
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// Renders crisp anti-aliased cyan left/right chevron arrows for the Main Menu model carousel.
+fn render_chevron(left: bool) -> Image {
+    let size = 48u32;
+    let sign = if left { 1.0_f32 } else { -1.0_f32 };
+    render_glyph(size, Color::srgb(0.133, 0.941, 1.0), move |p| {
+        let tip = Vec2::new(-0.34 * sign, 0.0);
+        let top = Vec2::new(0.32 * sign, 0.58);
+        let bot = Vec2::new(0.32 * sign, -0.58);
+        let d = sd_capsule(p, top, tip, 0.10).min(sd_capsule(p, tip, bot, 0.10));
+        (d, 10.0)
+    })
+}
+
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
