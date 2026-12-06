@@ -742,6 +742,1101 @@ pub fn sync_title_ui_scale(
 }
 
 // ===========================================================================
+// MAIN MENU (SPEC.md 1920x1080 SYNTHWAVE DESIGN + RIGHT-SIDE MODEL CAROUSEL)
+// ===========================================================================
+pub fn spawn_title_screen(
+    mut commands: Commands,
+    run: Res<RunData>,
+    icons: Res<UpgradeIcons>,
+    fonts: Res<GameFonts>,
+    selected_ship: Res<SelectedShip>,
+    mut menu_state: ResMut<TitleMenuState>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut ui_scale: ResMut<UiScale>,
+) {
+    menu_state.focus = TitleMenuFocus::StartRun;
+    menu_state.carousel_slide_offset = 0.0;
+    menu_state.carousel_yaw_kick = 0.0;
+    menu_state.scroll_cooldown = 0.0;
+
+    if let Ok(win) = windows.get_single() {
+        let scale_h = win.height() / 1080.0;
+        let scale_w = win.width() / 1560.0;
+        ui_scale.0 = scale_h.min(scale_w).clamp(0.4, 2.0);
+    }
+
+    let has_record = run.best_time > 0.0 || run.best_kills > 0;
+    let survived_str = if has_record {
+        let mins = (run.best_time as u32) / 60;
+        let secs = (run.best_time as u32) % 60;
+        format!("{:02}:{:02}", mins, secs)
+    } else {
+        "—".to_string()
+    };
+    let kills_str = if has_record {
+        format_thousands(run.best_kills)
+    } else {
+        "—".to_string()
+    };
+    let level_str = if has_record {
+        format!("{}", run.best_level.max(1))
+    } else {
+        "—".to_string()
+    };
+    let bosses_str = if has_record {
+        format!("{}", run.best_bosses)
+    } else {
+        "—".to_string()
+    };
+
+    commands
+        .spawn((
+            TitleScreenRoot,
+            GlobalZIndex(100),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            // ===============================================================
+            // LEFT COLUMN (SPEC: left 140, top 140, width 940, gap 18)
+            // ===============================================================
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(140.0),
+                top: Val::Px(140.0),
+                width: Val::Px(940.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(18.0),
+                ..default()
+            })
+            .with_children(|left| {
+                // 2-Line Title "NEON / SURVIVOR" with +6px magenta offset & subtle cyan rim
+                left.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|title_wrap| {
+                    for (line_idx, word) in ["NEON", "SURVIVOR"].iter().enumerate() {
+                        title_wrap
+                            .spawn(Node {
+                                margin: if line_idx == 0 {
+                                    UiRect::bottom(Val::Px(-14.0))
+                                } else {
+                                    UiRect::ZERO
+                                },
+                                ..default()
+                            })
+                            .with_children(|line| {
+                                // Hard magenta offset copy (+6px right / +6px down)
+                                line.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: Val::Px(6.0),
+                                        top: Val::Px(6.0),
+                                        ..default()
+                                    },
+                                    Text::new(*word),
+                                    TextFont {
+                                        font: fonts.display_black.clone(),
+                                        font_size: 120.0,
+                                        ..default()
+                                    },
+                                    TextColor(theme::MENU_MAGENTA_OFFSET),
+                                ));
+                                // Subtle cyan ambient glow rim behind foreground text
+                                line.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: Val::Px(-2.0),
+                                        top: Val::Px(-1.5),
+                                        ..default()
+                                    },
+                                    Text::new(*word),
+                                    TextFont {
+                                        font: fonts.display_black.clone(),
+                                        font_size: 120.0,
+                                        ..default()
+                                    },
+                                    TextColor(theme::with_alpha(theme::MENU_ACCENT, 0.32)),
+                                ));
+                                // Foreground title text (#F6F4FF)
+                                line.spawn((
+                                    Text::new(*word),
+                                    TextFont {
+                                        font: fonts.display_black.clone(),
+                                        font_size: 120.0,
+                                        ..default()
+                                    },
+                                    TextColor(theme::MENU_TEXT_STRONG),
+                                ));
+                            });
+                    }
+                });
+
+                // Navigation Stack (margin-top 40, width 520, gap 12)
+                left.spawn(Node {
+                    margin: UiRect::top(Val::Px(40.0)),
+                    width: Val::Px(520.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(12.0),
+                    ..default()
+                })
+                .with_children(|nav| {
+                    // PRIMARY BUTTON: START RUN (height 68, padding 0 28, radius 4, bg #22F0FF)
+                    nav.spawn((
+                        TitleMenuButton {
+                            action: TitleMenuFocus::StartRun,
+                        },
+                        Button,
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(68.0),
+                            padding: UiRect::horizontal(Val::Px(28.0)),
+                            border: UiRect::all(Val::Px(0.0)),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BorderRadius::all(Val::Px(4.0)),
+                        BorderColor(Color::NONE),
+                        BackgroundColor(theme::MENU_ACCENT),
+                        card_shadow(theme::with_alpha(theme::MENU_ACCENT, 0.50), 36.0, 0.0, 0.0),
+                    ))
+                    .with_children(|btn| {
+                        btn.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(16.0),
+                            ..default()
+                        })
+                        .with_children(|lbl_row| {
+                            lbl_row.spawn((
+                                Node {
+                                    width: Val::Px(18.0),
+                                    height: Val::Px(20.0),
+                                    ..default()
+                                },
+                                ImageNode::new(icons.ui_play_icon.clone()),
+                            ));
+                            lbl_row.spawn((
+                                Text::new("START RUN"),
+                                TextFont {
+                                    font: fonts.display_bold.clone(),
+                                    font_size: 24.0,
+                                    ..default()
+                                },
+                                TextColor(theme::MENU_INK),
+                            ));
+                        });
+                    });
+
+                    // SECONDARY BUTTON: QUIT (height 60, padding 0 28, radius 4)
+                    nav.spawn((
+                        TitleMenuButton {
+                            action: TitleMenuFocus::Quit,
+                        },
+                        Button,
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(60.0),
+                            padding: UiRect::horizontal(Val::Px(28.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BorderRadius::all(Val::Px(4.0)),
+                        BorderColor(theme::MENU_STROKE_SOFT),
+                        BackgroundColor(theme::MENU_BTN_SECONDARY),
+                        card_shadow(Color::NONE, 20.0, 0.0, 0.0),
+                    ))
+                    .with_children(|btn| {
+                        btn.spawn((
+                            TitleQuitLabel,
+                            Text::new("QUIT"),
+                            TextFont {
+                                font: fonts.display_medium.clone(),
+                                font_size: 20.0,
+                                ..default()
+                            },
+                            TextColor(theme::MENU_TEXT),
+                        ));
+                    });
+                });
+            });
+
+            // ===============================================================
+            // RIGHT COLUMN: CHASSIS CAROUSEL + BEST RUN STACKED UNDER 3D HERO SHIP
+            // ===============================================================
+            root.spawn((
+                TitleShipCarouselBar,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(1220.0),
+                    top: Val::Px(688.0),
+                    width: Val::Px(420.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(14.0),
+                    ..default()
+                },
+            ))
+            .with_children(|right_col| {
+                // Player Model Carousel Bar
+                right_col
+                    .spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(10.0),
+                            ..default()
+                        },
+                        BorderRadius::all(Val::Px(6.0)),
+                        BorderColor(theme::with_alpha(theme::MENU_ACCENT, 0.35)),
+                        BackgroundColor(theme::MENU_PANEL),
+                        card_shadow(theme::with_alpha(theme::MENU_ACCENT, 0.12), 32.0, 0.0, 0.0),
+                    ))
+                    .with_children(|bar| {
+                // Left scroll button (<)
+                bar.spawn((
+                    ShipScrollButton { dir: -1 },
+                    Button,
+                    Node {
+                        width: Val::Px(38.0),
+                        height: Val::Px(38.0),
+                        min_width: Val::Px(38.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BorderRadius::all(Val::Px(4.0)),
+                    BorderColor(theme::with_alpha(theme::MENU_ACCENT, 0.35)),
+                    BackgroundColor(theme::MENU_BTN_SECONDARY),
+                    card_shadow(Color::NONE, 14.0, 0.0, 0.0),
+                ))
+                .with_children(|b| {
+                    b.spawn((
+                        Node {
+                            width: Val::Px(18.0),
+                            height: Val::Px(18.0),
+                            ..default()
+                        },
+                        ImageNode::new(icons.ui_chevron_left.clone()),
+                    ));
+                });
+
+                // Center: Micro-label + Current Ship Name + 8 Scrollable Indicator Dots
+                bar.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(5.0),
+                    ..default()
+                })
+                .with_children(|mid| {
+                    mid.spawn((
+                        Text::new("CHASSIS"),
+                        TextFont {
+                            font: fonts.body_semibold.clone(),
+                            font_size: 10.5,
+                            ..default()
+                        },
+                        TextColor(theme::MENU_TEXT_DIM),
+                    ));
+
+                    mid.spawn((
+                        TitleShipNameText,
+                        Text::new(selected_ship.kind.name()),
+                        TextFont {
+                            font: fonts.display_bold.clone(),
+                            font_size: 13.5,
+                            ..default()
+                        },
+                        TextColor(theme::MENU_TEXT_STRONG),
+                    ));
+
+                    mid.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|dots| {
+                        for &kind in PlayerShipKind::ALL.iter() {
+                            let is_sel = kind == selected_ship.kind;
+                            dots.spawn((
+                                TitleShipDot { kind },
+                                Button,
+                                Node {
+                                    width: Val::Px(if is_sel { 22.0 } else { 7.0 }),
+                                    height: Val::Px(5.0),
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(3.0)),
+                                BackgroundColor(if is_sel {
+                                    theme::MENU_ACCENT
+                                } else {
+                                    theme::MENU_STROKE_SOFT
+                                }),
+                            ));
+                        }
+                    });
+                });
+
+                // Right scroll button (>)
+                bar.spawn((
+                    ShipScrollButton { dir: 1 },
+                    Button,
+                    Node {
+                        width: Val::Px(38.0),
+                        height: Val::Px(38.0),
+                        min_width: Val::Px(38.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BorderRadius::all(Val::Px(4.0)),
+                    BorderColor(theme::with_alpha(theme::MENU_ACCENT, 0.35)),
+                    BackgroundColor(theme::MENU_BTN_SECONDARY),
+                    card_shadow(Color::NONE, 14.0, 0.0, 0.0),
+                ))
+                .with_children(|b| {
+                    b.spawn((
+                        Node {
+                            width: Val::Px(18.0),
+                            height: Val::Px(18.0),
+                            ..default()
+                        },
+                        ImageNode::new(icons.ui_chevron_right.clone()),
+                    ));
+                });
+            });
+
+                // Best Run Panel (stacked directly beneath the model chooser)
+                right_col
+                    .spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::axes(Val::Px(28.0), Val::Px(24.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(16.0),
+                            ..default()
+                        },
+                        BorderRadius::all(Val::Px(6.0)),
+                        BorderColor(theme::with_alpha(theme::MENU_ACCENT, 0.35)),
+                        BackgroundColor(theme::MENU_PANEL),
+                        card_shadow(theme::with_alpha(theme::MENU_ACCENT, 0.12), 40.0, 0.0, 0.0),
+                    ))
+                    .with_children(|panel| {
+                // Header row
+                panel
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Baseline,
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn((
+                            Text::new("BEST RUN"),
+                            TextFont {
+                                font: fonts.display_bold.clone(),
+                                font_size: 16.0,
+                                ..default()
+                            },
+                            TextColor(theme::MENU_ACCENT),
+                        ));
+                        hdr.spawn((
+                            Text::new("Personal record"),
+                            TextFont {
+                                font: fonts.body_regular.clone(),
+                                font_size: 14.0,
+                                ..default()
+                            },
+                            TextColor(theme::MENU_TEXT_DIM),
+                        ));
+                    });
+
+                // Stat Row (SURVIVED | KILLS)
+                let spawn_best_cell =
+                    |row: &mut ChildBuilder, label: &str, value: String, val_col: Color| {
+                        row.spawn(Node {
+                            flex_grow: 1.0,
+                            flex_basis: Val::Px(0.0),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(2.0),
+                            ..default()
+                        })
+                        .with_children(|cell| {
+                            cell.spawn((
+                                Text::new(label),
+                                TextFont {
+                                    font: fonts.body_regular.clone(),
+                                    font_size: 13.0,
+                                    ..default()
+                                },
+                                TextColor(theme::MENU_TEXT_DIM),
+                            ));
+                            cell.spawn((
+                                Text::new(value),
+                                TextFont {
+                                    font: fonts.display_bold.clone(),
+                                    font_size: 30.0,
+                                    ..default()
+                                },
+                                TextColor(val_col),
+                            ));
+                        });
+                    };
+
+                panel
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(24.0),
+                        ..default()
+                    })
+                    .with_children(|r1| {
+                        spawn_best_cell(r1, "SURVIVED", survived_str, theme::MENU_TEXT_STRONG);
+                        spawn_best_cell(r1, "KILLS", kills_str, theme::MENU_TEXT_STRONG);
+                    });
+
+                panel
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(24.0),
+                        ..default()
+                    })
+                    .with_children(|r2| {
+                        spawn_best_cell(r2, "LEVEL", level_str, theme::MENU_TEXT_STRONG);
+                        spawn_best_cell(r2, "DREADNOUGHTS", bosses_str, theme::MENU_BOSS);
+                    });
+                });
+            });
+        });
+}
+
+pub fn title_screen_input(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut wheel_ev: EventReader<MouseWheel>,
+    mut selected_ship: ResMut<SelectedShip>,
+    mut menu_state: ResMut<TitleMenuState>,
+    mut start_ev: EventWriter<StartNewRunEvent>,
+    mut exit_ev: EventWriter<AppExit>,
+    mut sfx: EventWriter<SfxEvent>,
+    mut nav_btns: Query<
+        (
+            Ref<Interaction>,
+            &TitleMenuButton,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            &mut BoxShadow,
+        ),
+        (Without<ShipScrollButton>, Without<TitleShipDot>),
+    >,
+    mut quit_label_q: Query<&mut TextColor, (With<TitleQuitLabel>, Without<TitleShipNameText>)>,
+    mut scroll_btns: Query<
+        (
+            Ref<Interaction>,
+            &ShipScrollButton,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            &mut BoxShadow,
+        ),
+        (Without<TitleMenuButton>, Without<TitleShipDot>),
+    >,
+    mut dots_q: Query<
+        (
+            Ref<Interaction>,
+            &TitleShipDot,
+            &mut Node,
+            &mut BackgroundColor,
+        ),
+        (Without<TitleMenuButton>, Without<ShipScrollButton>),
+    >,
+    mut ship_name_q: Query<&mut Text, With<TitleShipNameText>>,
+) {
+    let dt = time.delta_secs();
+    menu_state.scroll_cooldown = (menu_state.scroll_cooldown - dt).max(0.0);
+
+    // Up / Down keyboard menu focus (Start Run <-> Quit)
+    if keys.just_pressed(KeyCode::ArrowUp)
+        || keys.just_pressed(KeyCode::KeyW)
+        || keys.just_pressed(KeyCode::ArrowDown)
+        || keys.just_pressed(KeyCode::KeyS)
+    {
+        menu_state.focus = match menu_state.focus {
+            TitleMenuFocus::StartRun => TitleMenuFocus::Quit,
+            TitleMenuFocus::Quit => TitleMenuFocus::StartRun,
+        };
+        sfx.send(SfxEvent::UiFocus);
+    }
+
+    // Enter / Space activates focused nav item
+    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
+        sfx.send(SfxEvent::UiConfirm);
+        match menu_state.focus {
+            TitleMenuFocus::StartRun => {
+                start_ev.send(StartNewRunEvent);
+            }
+            TitleMenuFocus::Quit => {
+                exit_ev.send(AppExit::Success);
+            }
+        }
+        return;
+    }
+
+    // Scroll left / right through the 8 player models (keyboard A/D or Left/Right, mouse wheel, or clicks)
+    let mut step_dir: i32 = 0;
+    if keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA) {
+        step_dir = -1;
+    } else if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD) {
+        step_dir = 1;
+    }
+
+    // Mouse wheel / trackpad horizontal or vertical scroll cycles models cleanly
+    let mut wheel_dx = 0.0_f32;
+    let mut wheel_dy = 0.0_f32;
+    for ev in wheel_ev.read() {
+        wheel_dx += ev.x;
+        wheel_dy += ev.y;
+    }
+    if step_dir == 0 && menu_state.scroll_cooldown <= 0.0 {
+        let scroll_val = if wheel_dx.abs() > wheel_dy.abs() {
+            wheel_dx
+        } else {
+            -wheel_dy
+        };
+        if scroll_val > 0.05 {
+            step_dir = 1;
+            menu_state.scroll_cooldown = 0.16;
+        } else if scroll_val < -0.05 {
+            step_dir = -1;
+            menu_state.scroll_cooldown = 0.16;
+        }
+    }
+
+    // Left / Right chevron button interactions
+    for (interaction, btn, mut bg, mut border, mut shadow) in scroll_btns.iter_mut() {
+        if interaction.is_changed() {
+            match *interaction {
+                Interaction::Pressed => {
+                    step_dir = btn.dir;
+                    *bg = BackgroundColor(theme::darken(theme::MENU_ACCENT, 0.35, 0.96));
+                    *border = BorderColor(Color::WHITE);
+                    shadow.color = theme::with_alpha(theme::MENU_ACCENT, 0.50);
+                }
+                Interaction::Hovered => {
+                    *bg = BackgroundColor(theme::darken(theme::MENU_ACCENT, 0.18, 0.92));
+                    *border = BorderColor(theme::MENU_ACCENT);
+                    shadow.color = theme::with_alpha(theme::MENU_ACCENT, 0.32);
+                }
+                Interaction::None => {
+                    *bg = BackgroundColor(theme::MENU_BTN_SECONDARY);
+                    *border = BorderColor(theme::with_alpha(theme::MENU_ACCENT, 0.35));
+                    shadow.color = Color::NONE;
+                }
+            }
+        }
+    }
+
+    // Indicator dot clicks
+    let mut direct_pick: Option<PlayerShipKind> = None;
+    for (interaction, dot, _, _) in dots_q.iter() {
+        if interaction.is_changed() && *interaction == Interaction::Pressed && dot.kind != selected_ship.kind {
+            direct_pick = Some(dot.kind);
+        }
+    }
+
+    if let Some(new_kind) = direct_pick {
+        let dir = if new_kind.index() > selected_ship.kind.index() { 1.0 } else { -1.0 };
+        selected_ship.kind = new_kind;
+        menu_state.carousel_slide_offset = dir * 2.8;
+        menu_state.carousel_yaw_kick = -dir * 0.65;
+        sfx.send(SfxEvent::UiFocus);
+    } else if step_dir != 0 {
+        selected_ship.kind = if step_dir > 0 {
+            selected_ship.kind.next()
+        } else {
+            selected_ship.kind.prev()
+        };
+        let d = step_dir as f32;
+        menu_state.carousel_slide_offset = d * 2.8;
+        menu_state.carousel_yaw_kick = -d * 0.65;
+        sfx.send(SfxEvent::UiFocus);
+    }
+
+    // Sync carousel nameplate & indicator dots
+    let cur_ship = selected_ship.kind;
+    if let Ok(mut name_t) = ship_name_q.get_single_mut() {
+        let target = cur_ship.name();
+        if **name_t != target {
+            **name_t = target.to_string();
+        }
+    }
+    for (interaction, dot, mut node, mut bg) in dots_q.iter_mut() {
+        let is_sel = dot.kind == cur_ship;
+        node.width = Val::Px(if is_sel { 22.0 } else { 7.0 });
+        *bg = BackgroundColor(if is_sel {
+            theme::MENU_ACCENT
+        } else if *interaction == Interaction::Hovered {
+            theme::with_alpha(theme::MENU_ACCENT, 0.60)
+        } else {
+            theme::MENU_STROKE_SOFT
+        });
+    }
+
+    // Primary / Secondary Nav Button hover + click + focus visuals
+    let mut clicked_action: Option<TitleMenuFocus> = None;
+    for (interaction, btn, _, _, _) in nav_btns.iter() {
+        if !interaction.is_changed() {
+            continue;
+        }
+        match *interaction {
+            Interaction::Pressed => {
+                clicked_action = Some(btn.action);
+            }
+            Interaction::Hovered => {
+                if menu_state.focus != btn.action {
+                    menu_state.focus = btn.action;
+                    sfx.send(SfxEvent::UiFocus);
+                }
+            }
+            Interaction::None => {}
+        }
+    }
+
+    if let Some(action) = clicked_action {
+        sfx.send(SfxEvent::UiConfirm);
+        match action {
+            TitleMenuFocus::StartRun => {
+                start_ev.send(StartNewRunEvent);
+            }
+            TitleMenuFocus::Quit => {
+                exit_ev.send(AppExit::Success);
+            }
+        }
+        return;
+    }
+
+    // Apply focus styling to Start Run and Quit buttons
+    let t = time.elapsed_secs();
+    let pulse = 0.5 + 0.5 * (t * 3.0).sin();
+    for (_, btn, mut bg, mut border, mut shadow) in nav_btns.iter_mut() {
+        let is_focused = menu_state.focus == btn.action;
+        match btn.action {
+            TitleMenuFocus::StartRun => {
+                if is_focused {
+                    *bg = BackgroundColor(theme::MENU_ACCENT);
+                    *border = BorderColor(Color::NONE);
+                    shadow.color = theme::with_alpha(theme::MENU_ACCENT, 0.44 + 0.14 * pulse);
+                    shadow.blur_radius = Val::Px(32.0 + 8.0 * pulse);
+                } else {
+                    *bg = BackgroundColor(theme::with_alpha(theme::MENU_ACCENT, 0.72));
+                    *border = BorderColor(Color::NONE);
+                    shadow.color = theme::with_alpha(theme::MENU_ACCENT, 0.16);
+                    shadow.blur_radius = Val::Px(14.0);
+                }
+            }
+            TitleMenuFocus::Quit => {
+                if is_focused {
+                    *bg = BackgroundColor(Color::srgba(0.065, 0.048, 0.200, 0.86));
+                    *border = BorderColor(theme::MENU_ACCENT);
+                    shadow.color = theme::with_alpha(theme::MENU_ACCENT, 0.25);
+                    shadow.blur_radius = Val::Px(20.0);
+                } else {
+                    *bg = BackgroundColor(theme::MENU_BTN_SECONDARY);
+                    *border = BorderColor(theme::MENU_STROKE_SOFT);
+                    shadow.color = Color::NONE;
+                    shadow.blur_radius = Val::Px(0.0);
+                }
+            }
+        }
+    }
+
+    if let Ok(mut quit_col) = quit_label_q.get_single_mut() {
+        *quit_col = TextColor(if menu_state.focus == TitleMenuFocus::Quit {
+            theme::MENU_TEXT_STRONG
+        } else {
+            theme::MENU_TEXT
+        });
+    }
+}
+
+// ===========================================================================
+// 3D SHIP GALLERY OVERLAY (UNOBSTRUCTED SHOWROOM VIEW)
+// ===========================================================================
+pub fn spawn_ship_gallery_ui(mut commands: Commands, selected_ship: Res<SelectedShip>) {
+    let cur = selected_ship.kind;
+
+    commands
+        .spawn((
+            ShipGalleryRoot,
+            GlobalZIndex(100),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                padding: UiRect::axes(Val::Px(22.0), Val::Px(16.0)),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            // Top Compact Navigation Bar
+            root.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|top| {
+                spawn_menu_button(
+                    top,
+                    TitleButton,
+                    "BACK",
+                    theme::TEXT_SECONDARY,
+                    false,
+                    false,
+                );
+
+                // Center Gallery Header Pill
+                top.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(22.0), Val::Px(10.0)),
+                        border: UiRect {
+                            top: Val::Px(2.0),
+                            bottom: Val::Px(1.0),
+                            left: Val::Px(1.0),
+                            right: Val::Px(1.0),
+                        },
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BorderRadius::all(Val::Px(8.0)),
+                    BorderColor(theme::with_alpha(theme::CYAN, 0.55)),
+                    BackgroundColor(theme::SURFACE_PANEL),
+                    card_shadow(Color::srgba(0.0, 0.0, 0.0, 0.5), 14.0, 0.0, 4.0),
+                ))
+                .with_children(|hdr| {
+                    hdr.spawn((
+                        Text::new("HULL GALLERY  //  8 GEOMETRIC CHASSIS"),
+                        TextFont {
+                            font_size: 18.0,
+                            ..default()
+                        },
+                        TextColor(theme::CYAN_BRIGHT),
+                    ));
+                });
+
+                spawn_menu_button(
+                    top,
+                    StartButton,
+                    "DEPLOY SHIP",
+                    theme::CYAN,
+                    true,
+                    false,
+                );
+            });
+
+            // Bottom Inspector + 8 Clickable Ship Tabs
+            root.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    max_width: Val::Px(1180.0),
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+                    border: UiRect {
+                        top: Val::Px(2.0),
+                        bottom: Val::Px(1.0),
+                        left: Val::Px(1.0),
+                        right: Val::Px(1.0),
+                    },
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(10.0),
+                    ..default()
+                },
+                BorderRadius::all(Val::Px(10.0)),
+                BorderColor(theme::with_alpha(theme::CYAN, 0.52)),
+                BackgroundColor(theme::SURFACE_PANEL_SOLID),
+                card_shadow(Color::srgba(0.0, 0.0, 0.0, 0.65), 22.0, 0.0, -4.0),
+            ))
+            .with_children(|dock| {
+                // Selected Ship Detail Row
+                dock.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(14.0),
+                    ..default()
+                })
+                .with_children(|info| {
+                    info.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(12.0),
+                        ..default()
+                    })
+                    .with_children(|left| {
+                        left.spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(9.0), Val::Px(3.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            BorderRadius::all(Val::Px(4.0)),
+                            BorderColor(theme::CYAN),
+                            BackgroundColor(theme::darken(theme::CYAN, 0.20, 0.90)),
+                        ))
+                        .with_children(|badge| {
+                            badge.spawn((
+                                GalleryShipIndexText,
+                                Text::new(format!("{:02} / 08", cur.index() + 1)),
+                                TextFont {
+                                    font_size: 12.0,
+                                    ..default()
+                                },
+                                TextColor(theme::CYAN_BRIGHT),
+                            ));
+                        });
+
+                        left.spawn((
+                            GalleryShipNameText,
+                            Text::new(cur.name()),
+                            TextFont {
+                                font_size: 20.0,
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        ));
+                    });
+
+                    info.spawn((
+                        GalleryShipDescText,
+                        Text::new(cur.description()),
+                        TextFont {
+                            font_size: 13.0,
+                            ..default()
+                        },
+                        TextColor(theme::TEXT_SECONDARY),
+                    ));
+                });
+
+                // 8 Numbered Hull Selector Tabs
+                dock.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|tabs| {
+                    for &kind in PlayerShipKind::ALL.iter() {
+                        let is_sel = kind == cur;
+                        tabs.spawn((
+                            GalleryShipTab { kind },
+                            Button,
+                            Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                padding: UiRect::axes(Val::Px(8.0), Val::Px(8.0)),
+                                border: UiRect::all(Val::Px(if is_sel { 2.0 } else { 1.0 })),
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            BorderRadius::all(Val::Px(5.0)),
+                            BorderColor(if is_sel { theme::CYAN_BRIGHT } else { theme::BORDER_SUBTLE }),
+                            BackgroundColor(if is_sel {
+                                theme::darken(theme::CYAN, 0.25, 0.95)
+                            } else {
+                                theme::SURFACE_DEEP
+                            }),
+                            card_shadow(
+                                if is_sel {
+                                    theme::with_alpha(theme::CYAN, 0.45)
+                                } else {
+                                    Color::NONE
+                                },
+                                12.0,
+                                0.0,
+                                0.0,
+                            ),
+                        ))
+                        .with_children(|tab| {
+                            tab.spawn((
+                                Text::new(kind.short_name()),
+                                TextFont {
+                                    font_size: 11.5,
+                                    ..default()
+                                },
+                                TextColor(theme::TEXT_PRIMARY),
+                            ));
+                        });
+                    }
+                });
+            });
+        });
+}
+
+pub fn ship_gallery_input(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut selected_ship: ResMut<SelectedShip>,
+    mut next_state: ResMut<NextState<GameState>>,
+    mut start_ev: EventWriter<StartNewRunEvent>,
+    mut menu_btns: Query<
+        (
+            Ref<Interaction>,
+            &MenuButtonStyle,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            Option<&mut BoxShadow>,
+            Option<&PulseGlow>,
+            Option<&StartButton>,
+            Option<&TitleButton>,
+        ),
+        Without<GalleryShipTab>,
+    >,
+    mut tabs_q: Query<
+        (
+            Ref<Interaction>,
+            &GalleryShipTab,
+            &mut Node,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            &mut BoxShadow,
+        ),
+        Without<MenuButtonStyle>,
+    >,
+    mut text_set: ParamSet<(
+        Query<&mut Text, With<GalleryShipNameText>>,
+        Query<&mut Text, With<GalleryShipDescText>>,
+        Query<&mut Text, With<GalleryShipIndexText>>,
+    )>,
+) {
+    if keys.just_pressed(KeyCode::Escape) {
+        next_state.set(GameState::Title);
+        return;
+    }
+    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
+        start_ev.send(StartNewRunEvent);
+        return;
+    }
+
+    // Number keys 1..8 select directly
+    let digit_keys = [
+        (KeyCode::Digit1, KeyCode::Numpad1, 0),
+        (KeyCode::Digit2, KeyCode::Numpad2, 1),
+        (KeyCode::Digit3, KeyCode::Numpad3, 2),
+        (KeyCode::Digit4, KeyCode::Numpad4, 3),
+        (KeyCode::Digit5, KeyCode::Numpad5, 4),
+        (KeyCode::Digit6, KeyCode::Numpad6, 5),
+        (KeyCode::Digit7, KeyCode::Numpad7, 6),
+        (KeyCode::Digit8, KeyCode::Numpad8, 7),
+    ];
+    for (d, n, idx) in digit_keys {
+        if keys.just_pressed(d) || keys.just_pressed(n) {
+            selected_ship.kind = PlayerShipKind::ALL[idx];
+        }
+    }
+
+    if keys.just_pressed(KeyCode::ArrowLeft) || keys.just_pressed(KeyCode::KeyA) {
+        selected_ship.kind = selected_ship.kind.prev();
+    } else if keys.just_pressed(KeyCode::ArrowRight) || keys.just_pressed(KeyCode::KeyD) {
+        selected_ship.kind = selected_ship.kind.next();
+    } else if keys.just_pressed(KeyCode::ArrowUp)
+        || keys.just_pressed(KeyCode::KeyW)
+        || keys.just_pressed(KeyCode::ArrowDown)
+        || keys.just_pressed(KeyCode::KeyS)
+    {
+        let next_idx = selected_ship.kind.index() ^ 4;
+        selected_ship.kind = PlayerShipKind::ALL[next_idx];
+    }
+
+    // Top navigation buttons (Back / Deploy)
+    let t = time.elapsed_secs();
+    for (interaction, style, mut bg, mut border, mut shadow, pulse, is_start, is_back) in
+        menu_btns.iter_mut()
+    {
+        if interaction.is_changed() {
+            if *interaction == Interaction::Pressed {
+                if is_start.is_some() {
+                    start_ev.send(StartNewRunEvent);
+                    return;
+                } else if is_back.is_some() {
+                    next_state.set(GameState::Title);
+                    return;
+                }
+            }
+            apply_button_interaction(*interaction, style, &mut bg, &mut border, shadow.as_deref_mut());
+        } else if *interaction == Interaction::None {
+            if let (Some(s), Some(p)) = (shadow.as_deref_mut(), pulse) {
+                let wave = 0.5 + 0.5 * (t * p.speed).sin();
+                s.blur_radius = Val::Px(p.min_blur + (p.max_blur - p.min_blur) * wave);
+                s.color = theme::with_alpha(p.color, p.min_alpha + (p.max_alpha - p.min_alpha) * wave);
+            }
+        }
+    }
+
+    // 8 Ship tabs click + visual highlight
+    for (interaction, tab, _, _, _, _) in tabs_q.iter() {
+        if interaction.is_changed() && *interaction == Interaction::Pressed {
+            selected_ship.kind = tab.kind;
+        }
+    }
+
+    let cur = selected_ship.kind;
+    for (interaction, tab, mut node, mut bg, mut border, mut shadow) in tabs_q.iter_mut() {
+        let is_sel = tab.kind == cur;
+        let is_hov = *interaction == Interaction::Hovered;
+        if is_sel {
+            node.border = UiRect::all(Val::Px(2.0));
+            *border = BorderColor(theme::CYAN_BRIGHT);
+            *bg = BackgroundColor(theme::darken(theme::CYAN, 0.26, 0.96));
+            shadow.color = theme::with_alpha(theme::CYAN, 0.48);
+        } else if is_hov {
+            node.border = UiRect::all(Val::Px(1.5));
+            *border = BorderColor(theme::with_alpha(theme::CYAN, 0.72));
+            *bg = BackgroundColor(theme::SURFACE_ELEVATED);
+            shadow.color = theme::with_alpha(theme::CYAN, 0.22);
+        } else {
+            node.border = UiRect::all(Val::Px(1.0));
+            *border = BorderColor(theme::BORDER_SUBTLE);
+            *bg = BackgroundColor(theme::SURFACE_DEEP);
+            shadow.color = Color::NONE;
+        }
+    }
+
+    if let Ok(mut name_t) = text_set.p0().get_single_mut() {
+        **name_t = cur.name().to_string();
+    }
+    if let Ok(mut desc_t) = text_set.p1().get_single_mut() {
+        **desc_t = cur.description().to_string();
+    }
+    if let Ok(mut idx_t) = text_set.p2().get_single_mut() {
+        **idx_t = format!("{:02} / 08", cur.index() + 1);
+    }
+}
+
+// ===========================================================================
 // PLAYING HUD
 // ===========================================================================
 pub fn ensure_hud_spawned(
