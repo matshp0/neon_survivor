@@ -525,7 +525,7 @@ impl EnemyKind {
             EnemyKind::BossHarbinger => 0.10,
             EnemyKind::BossCitadel => 0.05,
             EnemyKind::BossDreadnought => 0.04,
-            EnemyKind::TankCylinder => 0.25,
+            EnemyKind::TankCylinder => 0.45,
             _ => 1.0,
         }
     }
@@ -716,7 +716,7 @@ impl Default for RunData {
             bosses_spawned: 0,
             bosses_defeated: 0,
             wave_index: 0,
-            surge_timer: 24.0,
+            surge_timer: 16.0,
             spawn_accumulator: 0.0,
             spawn_front_angle: 0.0,
             spawn_front_timer: 8.5,

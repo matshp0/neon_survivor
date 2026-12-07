@@ -6,12 +6,12 @@ use crate::components::*;
 use crate::meshes::GameAssets;
 use crate::pickups::spawn_pickup;
 
-pub const HARD_MAX_ENEMIES: usize = 160;
+pub const HARD_MAX_ENEMIES: usize = 220;
 pub const WAVE_DURATION_SECS: f32 = 90.0;
 
 pub fn max_enemies_for_time(elapsed: f32) -> usize {
     let m = (elapsed / 60.0).max(0.0);
-    let cap = (12.0 + m * 12.0 + m * m * 1.6).round() as usize;
+    let cap = (20.0 + m * 20.0 + m * m * 2.8).round() as usize;
     cap.min(HARD_MAX_ENEMIES)
 }
 
@@ -26,9 +26,9 @@ pub struct EnemyScaling {
 pub fn enemy_scaling_for_time(elapsed: f32) -> EnemyScaling {
     let m = (elapsed / 60.0).max(0.0);
     EnemyScaling {
-        hp: 1.0 + m * 0.72 + m * m * 0.38,
+        hp: 1.0 + m * 0.42 + m * m * 0.12,
         boss_hp: 1.0 + m * 1.05 + m * m * 0.50,
-        speed: (1.0 + m * 0.055).min(1.32),
+        speed: (1.0 + m * 0.085).min(1.52),
         damage: 1.0 + m * 0.15,
     }
 }
@@ -208,9 +208,9 @@ pub fn spawn_enemy_scaled(
                 assets.mat_enemy_tank.clone(),
                 assets.edges_cylinder.clone(),
                 assets.mat_edge_tank.clone(),
-                195.0 * hp_scale,
-                4.0 * speed_scale,
-                22.0 * damage_scale,
+                92.0 * hp_scale,
+                3.1 * speed_scale,
+                20.0 * damage_scale,
                 1.12,
                 9.0,
                 1.25,

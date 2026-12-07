@@ -306,10 +306,10 @@ pub fn update_pickups_system(
     }
 
     if trigger_nova_bomb {
-        // Give the player breathing room after clearing the screen with a Nova Bomb
+        // Brief breather after clearing the screen with a Nova Bomb without starving the action
         run.spawn_accumulator = 0.0;
-        run.spawn_breather_timer = run.spawn_breather_timer.max(3.5);
-        run.surge_timer = run.surge_timer.max(8.0);
+        run.spawn_breather_timer = run.spawn_breather_timer.max(2.0);
+        run.surge_timer = run.surge_timer.max(5.0);
 
         commands.spawn((
             RunEntity,
