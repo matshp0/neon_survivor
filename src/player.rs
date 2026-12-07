@@ -162,9 +162,9 @@ pub fn player_movement_and_dash(
         } else {
             player.facing
         };
-        player.dash_timer = 0.17;
+        player.dash_timer = 0.19;
         player.dash_cooldown = player.dash_max_cooldown;
-        player.invuln_timer = player.invuln_timer.max(0.28);
+        player.invuln_timer = player.invuln_timer.max(0.34);
         sfx.send(SfxEvent::Dash);
     }
 

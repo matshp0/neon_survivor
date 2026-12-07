@@ -6,13 +6,12 @@ use crate::components::*;
 use crate::meshes::GameAssets;
 use crate::pickups::spawn_pickup;
 
-pub const HARD_MAX_ENEMIES: usize = 240;
+pub const HARD_MAX_ENEMIES: usize = 160;
 pub const WAVE_DURATION_SECS: f32 = 90.0;
 
-/// Maximum simultaneous non-boss enemies allowed on the map, scaling smoothly with run time.
 pub fn max_enemies_for_time(elapsed: f32) -> usize {
     let m = (elapsed / 60.0).max(0.0);
-    let cap = (18.0 + m * 22.0 + m * m * 3.2).round() as usize;
+    let cap = (12.0 + m * 12.0 + m * m * 1.6).round() as usize;
     cap.min(HARD_MAX_ENEMIES)
 }
 
@@ -24,14 +23,13 @@ pub struct EnemyScaling {
     pub damage: f32,
 }
 
-/// Time-based scaling curves for enemy health, boss health, speed, and damage.
 pub fn enemy_scaling_for_time(elapsed: f32) -> EnemyScaling {
     let m = (elapsed / 60.0).max(0.0);
     EnemyScaling {
-        hp: 1.0 + m * 0.85 + m * m * 0.48,
+        hp: 1.0 + m * 0.72 + m * m * 0.38,
         boss_hp: 1.0 + m * 1.05 + m * m * 0.50,
-        speed: (1.0 + m * 0.095).min(1.58),
-        damage: 1.0 + m * 0.22,
+        speed: (1.0 + m * 0.055).min(1.32),
+        damage: 1.0 + m * 0.15,
     }
 }
 
@@ -166,7 +164,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_cube.clone(),
                 assets.mat_edge_cube.clone(),
                 28.0 * hp_scale,
-                6.0 * speed_scale,
+                4.2 * speed_scale,
                 12.0 * damage_scale,
                 0.72,
                 2.0,
@@ -181,7 +179,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_cone.clone(),
                 assets.mat_edge_dart.clone(),
                 20.0 * hp_scale,
-                9.2 * speed_scale,
+                5.8 * speed_scale,
                 10.5 * damage_scale,
                 0.62,
                 2.5,
@@ -196,7 +194,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_octahedron.clone(),
                 assets.mat_edge_octa.clone(),
                 56.0 * hp_scale,
-                6.7 * speed_scale,
+                4.6 * speed_scale,
                 14.0 * damage_scale,
                 0.82,
                 4.5,
@@ -211,7 +209,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_cylinder.clone(),
                 assets.mat_edge_tank.clone(),
                 195.0 * hp_scale,
-                4.2 * speed_scale,
+                4.0 * speed_scale,
                 22.0 * damage_scale,
                 1.12,
                 9.0,
@@ -226,7 +224,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_capsule.clone(),
                 assets.mat_edge_splitter.clone(),
                 74.0 * hp_scale,
-                6.2 * speed_scale,
+                4.4 * speed_scale,
                 13.5 * damage_scale,
                 0.78,
                 5.0,
@@ -241,7 +239,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_torus.clone(),
                 assets.mat_edge_shooter.clone(),
                 82.0 * hp_scale,
-                5.8 * speed_scale,
+                4.0 * speed_scale,
                 14.5 * damage_scale,
                 0.9,
                 7.0,
@@ -256,7 +254,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_boss_warden.clone(),
                 assets.mat_edge_boss_warden.clone(),
                 1400.0 * hp_scale,
-                5.2 * speed_scale,
+                4.4 * speed_scale,
                 22.0 * damage_scale,
                 1.55,
                 28.0,
@@ -271,7 +269,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_boss_lancer.clone(),
                 assets.mat_edge_boss_lancer.clone(),
                 2100.0 * hp_scale,
-                6.1 * speed_scale,
+                5.2 * speed_scale,
                 26.0 * damage_scale,
                 1.75,
                 40.0,
@@ -286,7 +284,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_boss_harbinger.clone(),
                 assets.mat_edge_boss_harbinger.clone(),
                 3000.0 * hp_scale,
-                5.0 * speed_scale,
+                4.3 * speed_scale,
                 28.0 * damage_scale,
                 1.95,
                 52.0,
@@ -301,7 +299,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_boss_citadel.clone(),
                 assets.mat_edge_boss_citadel.clone(),
                 4200.0 * hp_scale,
-                4.5 * speed_scale,
+                3.9 * speed_scale,
                 32.0 * damage_scale,
                 2.20,
                 65.0,
@@ -316,7 +314,7 @@ pub fn spawn_enemy_scaled(
                 assets.edges_boss_dreadnought.clone(),
                 assets.mat_edge_boss.clone(),
                 5800.0 * hp_scale,
-                5.3 * speed_scale,
+                4.5 * speed_scale,
                 36.0 * damage_scale,
                 2.55,
                 85.0,
@@ -514,6 +512,29 @@ pub fn wave_director_system(
     let scaling = enemy_scaling_for_time(elapsed);
     let (target_wave, wave_cycle, wave_def) = wave_info_for_time(elapsed);
 
+    let mut rng = rand::thread_rng();
+
+    // Decay burst-kill window and post-kill breather timer
+    if run.recent_kills_timer > 0.0 {
+        run.recent_kills_timer = (run.recent_kills_timer - dt).max(0.0);
+        if run.recent_kills_timer <= 0.0 {
+            run.recent_kills = 0;
+        }
+    }
+    if run.spawn_breather_timer > 0.0 {
+        run.spawn_breather_timer = (run.spawn_breather_timer - dt).max(0.0);
+    }
+
+    // Rotate the active spawn front gradually every 7.5..11s so enemies advance from readable
+    // directions instead of surrounding the player from all 360° sides simultaneously.
+    run.spawn_front_timer -= dt;
+    if run.spawn_front_timer <= 0.0 {
+        run.spawn_front_timer = rng.gen_range(7.5..11.0);
+        let dir_sign = if rng.gen_bool(0.5) { 1.0 } else { -1.0 };
+        let step = rng.gen_range(0.85..1.55); // ~50°..90° gradual flank rotation
+        run.spawn_front_angle = (run.spawn_front_angle + dir_sign * step).rem_euclid(TAU);
+    }
+
     // Announce rotating 2-3 type swarm wave escalations every 90s (2 waves per 3-minute boss)
     if target_wave > run.wave_index {
         run.wave_index = target_wave;
@@ -526,14 +547,14 @@ pub fn wave_director_system(
     }
 
     // Spawn escalating tanky Boss every 3 minutes (180 seconds)
+    // (Tier I Warden -> II Lancer -> III Harbinger -> IV Citadel -> V Omega Dreadnought)
     if elapsed >= run.next_boss_time {
         run.next_boss_time += BOSS_SPAWN_INTERVAL_SECS;
         let (boss_kind, cycle) = EnemyKind::boss_for_spawn_index(run.bosses_spawned);
         run.bosses_spawned += 1;
 
-        let mut rng = rand::thread_rng();
-        let angle = rng.gen_range(0.0..TAU);
-        let pos = p_pos + Vec2::new(angle.cos(), angle.sin()) * 25.0;
+        let angle = run.spawn_front_angle + rng.gen_range(-0.45..0.45);
+        let pos = p_pos + Vec2::new(angle.cos(), angle.sin()) * 29.0;
         let cycle_hp_mult = 1.0 + (cycle.saturating_sub(1) as f32) * 1.15;
         let cycle_speed_mult = (1.0 + (cycle.saturating_sub(1) as f32) * 0.08).min(1.25);
         let cycle_dmg_mult = 1.0 + (cycle.saturating_sub(1) as f32) * 0.25;
@@ -558,40 +579,85 @@ pub fn wave_director_system(
     }
 
     let enemy_cap = max_enemies_for_time(elapsed);
-    let mut active_non_boss = enemies_q.iter().filter(|e| !e.kind.is_boss()).count();
+    let wipe_threshold = (enemy_cap / 4).max(16);
+    let pending_dead_non_boss = enemies_q
+        .iter()
+        .filter(|e| e.hp <= 0.0 && !e.kind.is_boss())
+        .count();
+    if pending_dead_non_boss >= wipe_threshold {
+        // Hold spawning only on the frame a massive wipe is about to be cleaned up so
+        // cleanup_dead_enemies can apply a brief breather before any surge fires.
+        run.spawn_accumulator = run.spawn_accumulator.min(0.5);
+        return;
+    }
+    let mut active_non_boss = enemies_q
+        .iter()
+        .filter(|e| e.hp > 0.0 && !e.kind.is_boss())
+        .count();
     if active_non_boss >= enemy_cap {
-        run.spawn_accumulator = run.spawn_accumulator.min(1.0);
+        // Never bank burst spawns or a hair-trigger surge while at cap
+        run.spawn_accumulator = 0.0;
+        run.surge_timer = run.surge_timer.max(2.5);
         return;
     }
 
-    // Continuous spawning + coordinated mini-packs strictly from this wave's 2-3 type roster
-    let spawns_per_sec = (1.85 + elapsed * 0.048).min(9.5);
-    run.spawn_accumulator += dt * spawns_per_sec;
+    // Continuous spawning strictly from this wave's 2-3 type roster along the active directional
+    // front: stays steady before 1:15 and then ramps rapidly into huge swarms!
+    let ramp_secs = (elapsed - 75.0).max(0.0);
+    let ramp_mins = ramp_secs / 60.0;
+    let base_spawns_per_sec =
+        (2.6 + elapsed * 0.042 + ramp_secs * 0.16 + ramp_mins * ramp_mins * 4.5).min(45.0);
+    let pacing_mult = if run.spawn_breather_timer > 0.0 { 0.40 } else { 1.0 };
+    run.spawn_accumulator += dt * base_spawns_per_sec * pacing_mult;
 
-    let mut rng = rand::thread_rng();
-    let pack_chance = (0.35 + (elapsed / 240.0) * 0.25).min(0.60);
-    while run.spawn_accumulator >= 1.0 && active_non_boss < enemy_cap {
-        run.spawn_accumulator -= 1.0;
+    let pack_chance = (0.35 + (elapsed / 180.0) * 0.40).min(0.80);
+    let mut spawned_this_tick = 0usize;
+    let max_per_tick = if run.spawn_breather_timer > 0.0 {
+        2
+    } else if elapsed >= 150.0 {
+        16
+    } else if elapsed >= 90.0 {
+        10
+    } else {
+        5
+    };
+
+    while run.spawn_accumulator >= 1.0
+        && active_non_boss < enemy_cap
+        && spawned_this_tick < max_per_tick
+    {
         let kind = wave_def.pick(&mut rng);
-        let base_angle = rng.gen_range(0.0..TAU);
-        let base_dist = rng.gen_range(22.0..28.5);
-        let pack_size = if rng.gen_bool(pack_chance as f64) {
+        let base_angle = run.spawn_front_angle + rng.gen_range(-0.74..0.74);
+        let base_dist = rng.gen_range(24.5..29.5);
+        let desired_pack = if rng.gen_bool(pack_chance as f64) {
             match kind {
-                EnemyKind::TankCylinder | EnemyKind::ShooterTorus => 2,
+                EnemyKind::TankCylinder | EnemyKind::ShooterTorus => {
+                    if elapsed >= 150.0 {
+                        rng.gen_range(2..=4)
+                    } else {
+                        2
+                    }
+                }
                 _ => {
-                    let max_pack = if elapsed >= 120.0 { 4 } else { 3 };
+                    let max_pack = if elapsed >= 150.0 {
+                        7
+                    } else if elapsed >= 90.0 {
+                        5
+                    } else {
+                        3
+                    };
                     rng.gen_range(2..=max_pack)
                 }
             }
         } else {
             1
         };
+        let pack_size = desired_pack
+            .min(enemy_cap - active_non_boss)
+            .min(max_per_tick - spawned_this_tick);
 
         for _ in 0..pack_size {
-            if active_non_boss >= enemy_cap {
-                break;
-            }
-            let a = base_angle + rng.gen_range(-0.14..0.14);
+            let a = base_angle + rng.gen_range(-0.16..0.16);
             let d = base_dist + rng.gen_range(-1.8..1.8);
             let pos = p_pos + Vec2::new(a.cos(), a.sin()) * d;
             spawn_enemy_scaled(
@@ -605,30 +671,45 @@ pub fn wave_director_system(
                 1,
             );
             active_non_boss += 1;
+            spawned_this_tick += 1;
+            run.spawn_accumulator -= 1.0;
         }
     }
     if active_non_boss >= enemy_cap {
-        run.spawn_accumulator = run.spawn_accumulator.min(1.0);
+        run.spawn_accumulator = 0.0;
+    } else {
+        run.spawn_accumulator = run.spawn_accumulator.min(8.0);
     }
 
-    // Periodic dramatic swarm surges
-    run.surge_timer = (run.surge_timer - dt).max(0.0);
+    // Periodic directional swarm surges (strictly from the active wave front so a >220° escape
+    // corridor always remains open to kite and dodge!). Ramps rapidly after 1:15.
+    if run.spawn_breather_timer <= 0.0 {
+        run.surge_timer = (run.surge_timer - dt).max(0.0);
+    }
     let free_slots = enemy_cap.saturating_sub(active_non_boss);
-    if run.surge_timer <= 0.0 && free_slots >= 6 {
-        run.surge_timer = (18.0 - elapsed * 0.032).clamp(10.5, 18.0);
-        let surge_count = (14 + (elapsed / 16.0) as usize)
-            .min(34)
+    if run.surge_timer <= 0.0 && run.spawn_breather_timer <= 0.0 && free_slots >= 6 {
+        run.surge_timer = (18.5 - elapsed * 0.040).clamp(8.5, 18.5);
+        // Keep the spawn front steady briefly while the player maneuvers around this surge
+        run.spawn_front_timer = run.spawn_front_timer.max(4.0);
+        let surge_count = (14 + (elapsed / 18.0) as usize + (ramp_secs / 3.5) as usize)
+            .min(80)
             .min(free_slots);
 
+        let front = run.spawn_front_angle;
         if rng.gen_bool(0.55) {
+            // Crescent wave: sweeping ~125° arc centered on the active front (leaves ~235° open!)
+            let arc_span = 2.18_f32;
+            let denom = (surge_count.saturating_sub(1)).max(1) as f32;
             for i in 0..surge_count {
-                let a = (i as f32 / surge_count as f32) * TAU;
+                let frac = (i as f32 / denom) - 0.5;
+                let a = front + frac * arc_span;
                 let kind = if i % 4 == 0 {
                     wave_def.surge_escort
                 } else {
                     wave_def.surge_primary
                 };
-                let pos = p_pos + Vec2::new(a.cos(), a.sin()) * 24.5;
+                let dist = 25.5 + frac.abs() * 3.0;
+                let pos = p_pos + Vec2::new(a.cos(), a.sin()) * dist;
                 spawn_enemy_scaled(
                     &mut commands,
                     &assets,
@@ -641,13 +722,19 @@ pub fn wave_director_system(
                 );
             }
         } else {
-            let base_angle = rng.gen_range(0.0..TAU);
+            // Spearhead V-wedge assault advancing from one directional flank (~60° spread)
             for i in 0..surge_count {
-                let side = if i % 2 == 0 { 0.0 } else { std::f32::consts::PI };
-                let spread = rng.gen_range(-0.42..0.42);
-                let dist = rng.gen_range(21.5..27.0);
-                let a = base_angle + side + spread;
-                let kind = if i % 3 == 0 {
+                let rank = (i / 2) as f32;
+                let side = if i == 0 {
+                    0.0
+                } else if i % 2 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let a = front + side * (rank * 0.085).min(0.52) + rng.gen_range(-0.04..0.04);
+                let dist = 25.0 + rank * 1.05;
+                let kind = if i % 4 == 0 {
                     wave_def.surge_escort
                 } else {
                     wave_def.surge_primary
@@ -714,14 +801,16 @@ pub fn update_enemies_system(
         // despawn far stragglers from previous waves, relocate current-wave stragglers onto the
         // active spawn front rather than teleporting them ahead into the player's escape lane.
         if !enemy.kind.is_boss() {
-            if dist > 30.0 && !active_wave.contains(enemy.kind) {
+            if dist > 34.0 && !active_wave.contains(enemy.kind) {
                 commands.entity(entity).despawn_recursive();
                 active_non_boss = active_non_boss.saturating_sub(1);
                 continue;
             }
-            if dist > 40.0 {
-                let dir = to_player.normalize_or_zero();
-                pos = p_pos + dir * 25.0;
+            if dist > 46.0 {
+                let mut rng = rand::thread_rng();
+                let a = run.spawn_front_angle + rng.gen_range(-0.55..0.55);
+                let d = rng.gen_range(29.0..34.0);
+                pos = p_pos + Vec2::new(a.cos(), a.sin()) * d;
                 tf.translation.x = pos.x;
                 tf.translation.z = pos.y;
                 continue;
@@ -742,9 +831,9 @@ pub fn update_enemies_system(
             EnemyKind::ShooterTorus => {
                 enemy.shoot_timer -= dt;
                 if enemy.shoot_timer <= 0.0 && dist < 26.0 {
-                    enemy.shoot_timer = 2.1;
+                    enemy.shoot_timer = 2.5;
                     let dmg = (enemy.damage * 0.78).max(11.0);
-                    spawn_enemy_bullet(&mut commands, &assets, pos, dir * 12.6, dmg);
+                    spawn_enemy_bullet(&mut commands, &assets, pos, dir * 10.8, dmg);
                 }
                 let perp = Vec2::new(-dir.y, dir.x) * enemy.orbit_phase;
                 if dist > 13.5 {
@@ -935,8 +1024,8 @@ pub fn update_enemies_system(
         // Contact damage against Player
         if dist < enemy.radius + 0.72 && player.invuln_timer <= 0.0 {
             player.hp = (player.hp - enemy.damage).max(0.0);
-            player.invuln_timer = 0.42;
-            player.hit_flash_timer = 0.32;
+            player.invuln_timer = 0.65;
+            player.hit_flash_timer = 0.36;
             run.screen_shake = (run.screen_shake + 0.55).min(1.0);
             sfx.send(SfxEvent::PlayerHurt);
         }
@@ -994,8 +1083,8 @@ pub fn update_enemy_projectiles(
             if d < proj.radius + 0.65 {
                 if player.invuln_timer <= 0.0 {
                     player.hp = (player.hp - proj.damage).max(0.0);
-                    player.invuln_timer = 0.40;
-                    player.hit_flash_timer = 0.32;
+                    player.invuln_timer = 0.60;
+                    player.hit_flash_timer = 0.36;
                     run.screen_shake = (run.screen_shake + 0.45).min(1.0);
                     sfx.send(SfxEvent::PlayerHurt);
                 }
@@ -1020,6 +1109,7 @@ pub fn cleanup_dead_enemies(
         .iter()
         .filter(|(_, _, e)| e.hp > 0.0 && !e.kind.is_boss())
         .count();
+    let mut killed_non_boss = 0u32;
 
     for (entity, tf, enemy) in enemies_q.iter() {
         if enemy.hp > 0.0 {
@@ -1028,6 +1118,9 @@ pub fn cleanup_dead_enemies(
 
         let pos = Vec2::new(tf.translation.x, tf.translation.z);
         run.kills += 1;
+        if !enemy.kind.is_boss() {
+            killed_non_boss += 1;
+        }
         sfx.send(SfxEvent::EnemyDie);
 
         let color_idx = match enemy.kind {
@@ -1108,7 +1201,7 @@ pub fn cleanup_dead_enemies(
             };
             spawn_pickup(&mut commands, &assets, xp_kind, pos);
 
-            // Rare magnet drop only (heals and bombs are strictly rare map spawns)
+            // Very rare magnet drop only (heals and bombs are strictly rare map spawns)
             let roll: f32 = rng.gen();
             if roll < 0.008 {
                 spawn_pickup(&mut commands, &assets, PickupKind::MagnetOrb, pos + Vec2::new(-0.6, 0.4));
@@ -1118,4 +1211,13 @@ pub fn cleanup_dead_enemies(
         commands.entity(entity).despawn_recursive();
     }
 
+    // Only a genuine massive single-frame wipe (e.g. Nova Bomb or huge AoE clear) grants a brief
+    // breather; normal continuous killing never stalls the escalating swarm or surges.
+    let wipe_threshold = (enemy_cap as u32 / 4).max(16);
+    if killed_non_boss >= wipe_threshold {
+        run.spawn_breather_timer = run.spawn_breather_timer.max(1.2);
+        run.surge_timer = run.surge_timer.max(2.8);
+        run.spawn_accumulator = run.spawn_accumulator.min(0.5);
+        run.recent_kills = 0;
+    }
 }
