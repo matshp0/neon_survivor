@@ -38,6 +38,7 @@ pub fn enemy_scaling_for_time(elapsed: f32) -> EnemyScaling {
 
 #[derive(Debug, Clone, Copy)]
 pub struct SwarmWaveDef {
+    #[allow(dead_code)]
     pub title: &'static str,
     pub color: Color,
     /// Strictly 2-3 complementary non-boss enemy types active simultaneously in this wave.
@@ -513,7 +514,7 @@ pub fn wave_director_system(
     let elapsed = run.elapsed;
     let p_pos = Vec2::new(p_tf.translation.x, p_tf.translation.z);
     let scaling = enemy_scaling_for_time(elapsed);
-    let (target_wave, wave_cycle, wave_def) = wave_info_for_time(elapsed);
+    let (target_wave, _wave_cycle, wave_def) = wave_info_for_time(elapsed);
 
     let mut rng = rand::thread_rng();
 
@@ -541,12 +542,7 @@ pub fn wave_director_system(
     // Announce rotating 2-3 type swarm wave escalations every 90s (2 waves per 3-minute boss)
     if target_wave > run.wave_index {
         run.wave_index = target_wave;
-        let banner_text = if wave_cycle > 1 {
-            format!("WAVE {} // {} [TIER {}]", target_wave, wave_def.title, wave_cycle)
-        } else {
-            format!("WAVE {} // {}", target_wave, wave_def.title)
-        };
-        run.trigger_banner(banner_text, wave_def.color, 3.2);
+        run.trigger_banner(format!("WAVE {}", target_wave), wave_def.color, 3.2);
     }
 
     // Spawn escalating tanky Boss every 3 minutes (180 seconds)
