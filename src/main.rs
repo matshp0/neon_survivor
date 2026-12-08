@@ -1275,4 +1275,275 @@ mod tests {
         }
     }
 
+    #[test]
+    fn spawns_use_directional_front_and_grant_post_kill_breather() {
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.25)))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<Font>>()
+            .init_resource::<Assets<AudioSource>>()
+            .init_resource::<ClearColor>()
+            .insert_resource({
+                let mut store = GizmoConfigStore::default();
+                store.insert(GizmoConfig::default(), GridGizmoGroup);
+                store
+            })
+            .init_resource::<UiScale>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<GameState>()
+            .init_resource::<RunData>()
+            .init_resource::<SelectedShip>()
+            .init_resource::<TitleMenuState>()
+            .init_resource::<GameAssets>()
+            .init_resource::<GameFonts>()
+            .init_resource::<UpgradeIcons>()
+            .init_resource::<LevelUpSelection>()
+            .init_resource::<SoundBank>()
+            .init_resource::<SfxRateLimiter>()
+            .add_event::<bevy::input::mouse::MouseWheel>()
+            .add_event::<SfxEvent>()
+            .add_event::<StartNewRunEvent>()
+            .add_event::<ReturnToTitleEvent>()
+            .add_event::<SelectUpgradeEvent>()
+            .add_event::<SpawnExplosionEvent>()
+            .add_systems(
+                Update,
+                (
+                    handle_start_new_run,
+                    wave_director_system,
+                    cleanup_dead_enemies,
+                )
+                    .chain(),
+            );
+
+        app.update();
+        app.world_mut().send_event(StartNewRunEvent);
+        app.update();
+
+        // Clear starter cubes so we strictly inspect wave_director_system spawns
+        let starters: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<Enemy>>()
+            .iter(app.world())
+            .collect();
+        for ent in starters {
+            app.world_mut().entity_mut(ent).despawn_recursive();
+        }
+
+        // 1. Lock the active spawn front at angle 0.0 (+X) and trigger both continuous spawns and a surge
+        {
+            let mut run = app.world_mut().resource_mut::<RunData>();
+            run.elapsed = 120.0;
+            run.spawn_front_angle = 0.0;
+            run.spawn_front_timer = 10.0;
+            run.spawn_accumulator = 3.0;
+            run.surge_timer = 0.05;
+        }
+        app.update();
+
+        // Verify every spawned enemy arrived on the active front half-plane (within ±75° of front, leaving >210° clear!)
+        let mut spawned_count = 0usize;
+        {
+            let mut eq = app.world_mut().query::<(&Transform, &Enemy)>();
+            for (tf, enemy) in eq.iter(app.world()) {
+                if enemy.kind.is_boss() {
+                    continue;
+                }
+                spawned_count += 1;
+                let offset = Vec2::new(tf.translation.x, tf.translation.z);
+                let dist = offset.length();
+                assert!(
+                    dist >= 22.5,
+                    "enemies should spawn outside the immediate dodge zone (got dist={dist})"
+                );
+                let angle = offset.y.atan2(offset.x).abs();
+                assert!(
+                    angle <= 1.35,
+                    "spawned enemy at angle {angle:.2} rad should stay within the active directional front"
+                );
+            }
+        }
+        assert!(spawned_count >= 14, "expected healthy directional swarm + surge spawns, got {spawned_count}");
+
+        // 2. Kill all active mobs at once and verify a brief breather triggers instead of an immediate surge flood
+        {
+            let mut eq = app.world_mut().query::<&mut Enemy>();
+            for mut enemy in eq.iter_mut(app.world_mut()) {
+                enemy.hp = 0.0;
+            }
+            let mut run = app.world_mut().resource_mut::<RunData>();
+            run.surge_timer = 0.0;
+            run.spawn_accumulator = 3.0;
+        }
+        app.update(); // cleanup_dead_enemies triggers the breather
+
+        {
+            let run = app.world().resource::<RunData>();
+            assert!(
+                run.spawn_breather_timer >= 1.0,
+                "killing a large crowd should grant a brief spawn breather (got {})",
+                run.spawn_breather_timer
+            );
+            assert!(
+                run.surge_timer >= 2.5,
+                "killing a large crowd should briefly delay any pending surge (got {})",
+                run.surge_timer
+            );
+        }
+
+        // Next frame during breather should trickle cleanly without unleashing a sudden surge flood
+        app.update();
+        let refilled = app
+            .world_mut()
+            .query::<&Enemy>()
+            .iter(app.world())
+            .filter(|e| !e.kind.is_boss())
+            .count();
+        assert!(
+            refilled <= 3,
+            "post-kill breather should prevent instant surge flooding (got {refilled} mobs)"
+        );
+
+        // 3. Verify TankCylinder stays killable at 3:00 while late-game (4:00-6:00+) HP & enemy cap ramp up strongly
+        let scale_3m = enemy_scaling_for_time(180.0);
+        let scale_5m = enemy_scaling_for_time(300.0);
+        let tank_hp_3m = 92.0 * scale_3m.hp;
+        assert!(
+            tank_hp_3m < 400.0,
+            "TankCylinder at 3:00 should be killable (got {tank_hp_3m:.1} HP)"
+        );
+        assert!(
+            scale_5m.hp > scale_3m.hp * 2.5,
+            "late-game HP scaling after 3-4m should ramp substantially (3m={}, 5m={})",
+            scale_3m.hp,
+            scale_5m.hp
+        );
+        assert!(
+            max_enemies_for_time(300.0) >= 250 && max_enemies_for_time(360.0) == HARD_MAX_ENEMIES,
+            "late-game enemy count cap should scale up strongly after 3-4m"
+        );
+        let scale_10m = enemy_scaling_for_time(600.0);
+        assert!(
+            5.8 * scale_10m.speed < Player::default().move_speed,
+            "even fastest DartPyramid at max time scaling should stay slower than player base speed"
+        );
+    }
+
+    #[test]
+    fn only_bosses_fire_enemy_projectiles() {
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.1)))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<Font>>()
+            .init_resource::<Assets<AudioSource>>()
+            .init_resource::<ClearColor>()
+            .insert_resource({
+                let mut store = GizmoConfigStore::default();
+                store.insert(GizmoConfig::default(), GridGizmoGroup);
+                store
+            })
+            .init_resource::<UiScale>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<GameState>()
+            .init_resource::<RunData>()
+            .init_resource::<SelectedShip>()
+            .init_resource::<TitleMenuState>()
+            .init_resource::<GameAssets>()
+            .init_resource::<GameFonts>()
+            .init_resource::<UpgradeIcons>()
+            .init_resource::<LevelUpSelection>()
+            .init_resource::<SoundBank>()
+            .init_resource::<SfxRateLimiter>()
+            .add_event::<bevy::input::mouse::MouseWheel>()
+            .add_event::<SfxEvent>()
+            .add_event::<StartNewRunEvent>()
+            .add_event::<ReturnToTitleEvent>()
+            .add_event::<SelectUpgradeEvent>()
+            .add_event::<SpawnExplosionEvent>()
+            .add_systems(
+                Update,
+                (handle_start_new_run, update_enemies_system).chain(),
+            );
+
+        app.update();
+        app.world_mut().send_event(StartNewRunEvent);
+        app.update();
+
+        // Spawn every ordinary enemy archetype close to the player and force shoot_timer = 0
+        {
+            let world = app.world_mut();
+            let mut queue = bevy::ecs::world::CommandQueue::default();
+            {
+                let assets = world.resource::<GameAssets>();
+                let mut cmds = Commands::new(&mut queue, world);
+                for (i, &kind) in [
+                    EnemyKind::SwarmCube,
+                    EnemyKind::DartPyramid,
+                    EnemyKind::SpinnerOcta,
+                    EnemyKind::TankCylinder,
+                    EnemyKind::SplitterCapsule,
+                    EnemyKind::ShooterTorus,
+                ]
+                .iter()
+                .enumerate()
+                {
+                    spawn_enemy(&mut cmds, assets, kind, Vec2::new(8.0 + i as f32, 0.0), 1.0);
+                }
+            }
+            queue.apply(world);
+            let mut eq = world.query::<&mut Enemy>();
+            for mut enemy in eq.iter_mut(world) {
+                enemy.shoot_timer = 0.0;
+            }
+        }
+        for _ in 0..5 {
+            app.update();
+        }
+        let ordinary_bullets = app
+            .world_mut()
+            .query::<&EnemyProjectile>()
+            .iter(app.world())
+            .count();
+        assert_eq!(
+            ordinary_bullets, 0,
+            "ordinary enemies must never spawn projectiles"
+        );
+
+        // Now spawn a boss and verify bosses still shoot projectiles
+        {
+            let world = app.world_mut();
+            let mut queue = bevy::ecs::world::CommandQueue::default();
+            {
+                let assets = world.resource::<GameAssets>();
+                let mut cmds = Commands::new(&mut queue, world);
+                spawn_enemy(&mut cmds, assets, EnemyKind::BossWarden, Vec2::new(10.0, 0.0), 1.0);
+            }
+            queue.apply(world);
+            let mut eq = world.query::<&mut Enemy>();
+            for mut enemy in eq.iter_mut(world) {
+                if enemy.kind.is_boss() {
+                    enemy.shoot_timer = 0.0;
+                }
+            }
+        }
+        app.update();
+        let boss_bullets = app
+            .world_mut()
+            .query::<&EnemyProjectile>()
+            .iter(app.world())
+            .count();
+        assert!(boss_bullets > 0, "bosses should still fire projectiles");
+    }
 }

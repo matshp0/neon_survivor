@@ -6,12 +6,13 @@ use crate::components::*;
 use crate::meshes::GameAssets;
 use crate::pickups::spawn_pickup;
 
-pub const HARD_MAX_ENEMIES: usize = 220;
+pub const HARD_MAX_ENEMIES: usize = 320;
 pub const WAVE_DURATION_SECS: f32 = 90.0;
 
 pub fn max_enemies_for_time(elapsed: f32) -> usize {
     let m = (elapsed / 60.0).max(0.0);
-    let cap = (20.0 + m * 20.0 + m * m * 2.8).round() as usize;
+    let late_m = (m - 3.0).max(0.0);
+    let cap = (20.0 + m * 20.0 + m * m * 2.8 + late_m * 28.0 + late_m * late_m * 6.0).round() as usize;
     cap.min(HARD_MAX_ENEMIES)
 }
 
@@ -25,9 +26,11 @@ pub struct EnemyScaling {
 
 pub fn enemy_scaling_for_time(elapsed: f32) -> EnemyScaling {
     let m = (elapsed / 60.0).max(0.0);
+    let late_m = (m - 3.0).max(0.0);
+    let late_boss_m = (m - 4.0).max(0.0);
     EnemyScaling {
-        hp: 1.0 + m * 0.42 + m * m * 0.12,
-        boss_hp: 1.0 + m * 1.05 + m * m * 0.50,
+        hp: 1.0 + m * 0.42 + m * m * 0.12 + late_m * 0.95 + late_m * late_m * 0.42,
+        boss_hp: 1.0 + m * 1.05 + m * m * 0.50 + late_boss_m * 0.55,
         speed: (1.0 + m * 0.085).min(1.52),
         damage: 1.0 + m * 0.15,
     }
@@ -829,20 +832,10 @@ pub fn update_enemies_system(
                 (dir + perp * weave).normalize_or_zero() * enemy.speed
             }
             EnemyKind::ShooterTorus => {
-                enemy.shoot_timer -= dt;
-                if enemy.shoot_timer <= 0.0 && dist < 26.0 {
-                    enemy.shoot_timer = 2.5;
-                    let dmg = (enemy.damage * 0.78).max(11.0);
-                    spawn_enemy_bullet(&mut commands, &assets, pos, dir * 10.8, dmg);
-                }
+                // Sweeping spiral flanker — ordinary enemies never shoot (bosses only!)
                 let perp = Vec2::new(-dir.y, dir.x) * enemy.orbit_phase;
-                if dist > 13.5 {
-                    (dir + perp * 0.35).normalize_or_zero() * enemy.speed
-                } else if dist < 9.5 {
-                    (-dir * 0.6 + perp).normalize_or_zero() * enemy.speed
-                } else {
-                    perp * (enemy.speed * 0.85)
-                }
+                let curve = if dist > 5.0 { 0.45 } else { 0.15 };
+                (dir + perp * curve).normalize_or_zero() * enemy.speed
             }
             // Tier I — WARDEN MONOLITH: alternating +/x 4-way cross volleys + forward lunge
             EnemyKind::BossWarden => {

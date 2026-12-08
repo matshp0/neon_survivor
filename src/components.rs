@@ -414,7 +414,7 @@ impl PassiveKind {
             PassiveKind::Thrusters => "Increases movement speed by +14% and dash recharge.",
             PassiveKind::MagnetField => "Expands XP & pickup magnet radius by +35%.",
             PassiveKind::NanoArmor => "+25 Max HP and immediately restores 35 HP.",
-            PassiveKind::PowerCore => "Boosts all weapon damage by +18%.",
+            PassiveKind::PowerCore => "Boosts all weapon damage by +12%.",
         }
     }
 }

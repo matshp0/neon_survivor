@@ -99,14 +99,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 20.0,
-                    2 => 25.0,
-                    3 => 30.0,
-                    4 => 36.0,
-                    5 => 45.0,
-                    6 => 52.0,
-                    7 => 60.0,
-                    8 => 68.0,
-                    _ => 82.0,
+                    2 => 22.0,
+                    3 => 24.0,
+                    4 => 27.0,
+                    5 => 30.0,
+                    6 => 33.0,
+                    7 => 36.0,
+                    8 => 39.0,
+                    _ => 44.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let speed = if tier == 2 {
@@ -232,14 +232,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 30.0,
-                    2 => 40.0,
-                    3 => 52.0,
-                    4 => 66.0,
-                    5 => 82.0,
-                    6 => 96.0,
-                    7 => 112.0,
-                    8 => 130.0,
-                    _ => 155.0,
+                    2 => 34.0,
+                    3 => 38.0,
+                    4 => 43.0,
+                    5 => 49.0,
+                    6 => 54.0,
+                    7 => 60.0,
+                    8 => 66.0,
+                    _ => 74.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let knockback = 12.0 + lvl as f32 * 2.0;
@@ -333,14 +333,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 32.0,
-                    2 => 42.0,
-                    3 => 52.0,
-                    4 => 64.0,
-                    5 => 82.0,
-                    6 => 96.0,
-                    7 => 112.0,
-                    8 => 128.0,
-                    _ => 155.0,
+                    2 => 36.0,
+                    3 => 40.0,
+                    4 => 45.0,
+                    5 => 51.0,
+                    6 => 56.0,
+                    7 => 62.0,
+                    8 => 68.0,
+                    _ => 76.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let bounce_range = if tier == 2 {
@@ -516,14 +516,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 28.0,
-                    2 => 36.0,
-                    3 => 45.0,
-                    4 => 55.0,
-                    5 => 72.0,
-                    6 => 84.0,
-                    7 => 98.0,
-                    8 => 114.0,
-                    _ => 138.0,
+                    2 => 31.0,
+                    3 => 35.0,
+                    4 => 39.0,
+                    5 => 45.0,
+                    6 => 50.0,
+                    7 => 55.0,
+                    8 => 61.0,
+                    _ => 68.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let splash = match lvl {
@@ -647,14 +647,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 42.0,
-                    2 => 54.0,
-                    3 => 68.0,
-                    4 => 84.0,
-                    5 => 112.0,
-                    6 => 130.0,
-                    7 => 150.0,
-                    8 => 172.0,
-                    _ => 215.0,
+                    2 => 47.0,
+                    3 => 53.0,
+                    4 => 59.0,
+                    5 => 67.0,
+                    6 => 74.0,
+                    7 => 82.0,
+                    8 => 90.0,
+                    _ => 102.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let base_angle = nearest_dir.y.atan2(nearest_dir.x);
@@ -817,14 +817,14 @@ pub fn update_orbit_blades(
     };
     let base_dmg = match lvl {
         1 => 19.0,
-        2 => 24.0,
-        3 => 30.0,
-        4 => 36.0,
-        5 => 48.0,
-        6 => 56.0,
-        7 => 65.0,
-        8 => 75.0,
-        _ => 92.0,
+        2 => 21.0,
+        3 => 23.0,
+        4 => 26.0,
+        5 => 30.0,
+        6 => 33.0,
+        7 => 37.0,
+        8 => 41.0,
+        _ => 46.0,
     };
     let damage = base_dmg * player.damage_mult;
     let hit_cooldown = if tier == 2 {
@@ -1253,7 +1253,7 @@ pub fn apply_upgrade_system(
                         player.hp = (player.hp + 35.0).min(player.max_hp);
                     }
                     PassiveKind::PowerCore => {
-                        player.damage_mult *= 1.18;
+                        player.damage_mult *= 1.12;
                     }
                 }
             }
