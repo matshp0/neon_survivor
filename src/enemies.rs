@@ -6,13 +6,16 @@ use crate::components::*;
 use crate::meshes::GameAssets;
 use crate::pickups::spawn_pickup;
 
-pub const HARD_MAX_ENEMIES: usize = 320;
+pub const HARD_MAX_ENEMIES: usize = 450;
 pub const WAVE_DURATION_SECS: f32 = 90.0;
 
+/// Maximum simultaneous non-boss enemies allowed on the map.
+/// Stays gentle before 1:15 (20 at 0:00, 43 at 1:00) and then scales rapidly into
+/// massive swarms (71 at 1:30, 120 at 2:00, 244 at 3:00, 402 at 4:00, capping at 450).
 pub fn max_enemies_for_time(elapsed: f32) -> usize {
     let m = (elapsed / 60.0).max(0.0);
-    let late_m = (m - 3.0).max(0.0);
-    let cap = (20.0 + m * 20.0 + m * m * 2.8 + late_m * 28.0 + late_m * late_m * 6.0).round() as usize;
+    let ramp_m = (m - 1.25).max(0.0);
+    let cap = (20.0 + m * 20.0 + m * m * 2.8 + ramp_m * 55.0 + ramp_m * ramp_m * 14.0).round() as usize;
     cap.min(HARD_MAX_ENEMIES)
 }
 
@@ -24,6 +27,8 @@ pub struct EnemyScaling {
     pub damage: f32,
 }
 
+/// Time-based scaling curves for enemy health, boss health, speed, and damage.
+/// Early game (0:00-3:00) stays steady; after 3 minutes HP ramps aggressively for late-game builds.
 pub fn enemy_scaling_for_time(elapsed: f32) -> EnemyScaling {
     let m = (elapsed / 60.0).max(0.0);
     let late_m = (m - 3.0).max(0.0);
