@@ -22,6 +22,7 @@ mod theme {
     pub const MENU_TEXT_STRONG: Color = Color::srgb(0.965, 0.957, 1.0); // #F6F4FF
     pub const MENU_TEXT: Color = Color::srgb(0.914, 0.902, 1.0); // #E9E6FF
     pub const MENU_TEXT_DIM: Color = Color::srgb(0.612, 0.588, 0.800); // #9C96CC
+    #[allow(dead_code)]
     pub const MENU_BOSS: Color = Color::srgb(1.0, 0.420, 0.890); // #FF6BE3
     pub const MENU_MAGENTA_OFFSET: Color = Color::srgba(1.0, 0.169, 0.839, 0.55); // #FF2BD6 @ 55%
     pub const MENU_PANEL: Color = Color::srgba(0.035, 0.020, 0.118, 0.82); // #09051E @ 82%
@@ -778,16 +779,6 @@ pub fn spawn_title_screen(
     } else {
         "—".to_string()
     };
-    let level_str = if has_record {
-        format!("{}", run.best_level.max(1))
-    } else {
-        "—".to_string()
-    };
-    let bosses_str = if has_record {
-        format!("{}", run.best_bosses)
-    } else {
-        "—".to_string()
-    };
 
     commands
         .spawn((
@@ -1211,18 +1202,6 @@ pub fn spawn_title_screen(
                     .with_children(|r1| {
                         spawn_best_cell(r1, "SURVIVED", survived_str, theme::MENU_TEXT_STRONG);
                         spawn_best_cell(r1, "KILLS", kills_str, theme::MENU_TEXT_STRONG);
-                    });
-
-                panel
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(24.0),
-                        ..default()
-                    })
-                    .with_children(|r2| {
-                        spawn_best_cell(r2, "LEVEL", level_str, theme::MENU_TEXT_STRONG);
-                        spawn_best_cell(r2, "DREADNOUGHTS", bosses_str, theme::MENU_BOSS);
                     });
                 });
             });
