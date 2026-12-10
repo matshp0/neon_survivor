@@ -1984,7 +1984,6 @@ pub fn ensure_hud_spawned(
                             ));
                         });
 
-                        // Dynamic XP Combo Chip (appears when chaining gems)
                         left.spawn((
                             HudWidget::XpComboChip,
                             Node {
@@ -2962,15 +2961,6 @@ fn spawn_upgrade_card(
             } else {
                 "WEAPON UPGRADE"
             };
-            let badge_pill: Option<&'static str> = if is_new {
-                Some("NEW ARSENAL")
-            } else if is_apex_evo {
-                Some("APEX MAX")
-            } else if is_overdrive_evo {
-                Some("OVERDRIVE")
-            } else {
-                None
-            };
             let level_label = if is_new {
                 "UNLOCK // LV.1".to_string()
             } else if is_apex_evo {
@@ -2979,15 +2969,6 @@ fn spawn_upgrade_card(
                 format!("LV.{}  ->  LV.{} // VIOLET", cur, next)
             } else {
                 format!("LV.{}  ->  LV.{}", cur, next)
-            };
-            let action_label = if is_new {
-                "EQUIP WEAPON >>"
-            } else if is_apex_evo {
-                "ASCEND TO APEX >>"
-            } else if is_overdrive_evo {
-                "EVOLVE TO OVERDRIVE >>"
-            } else {
-                "UPGRADE >>"
             };
 
             let (normal_bg, hover_bg, normal_border, hover_border, normal_shadow, hover_shadow, border_w, banner_bg) =
@@ -3050,7 +3031,7 @@ fn spawn_upgrade_card(
                 Button,
                 Node {
                     width: Val::Px(320.0),
-                    min_height: Val::Px(320.0),
+                    min_height: Val::Px(240.0),
                     border: UiRect::all(Val::Px(border_w)),
                     flex_direction: FlexDirection::Column,
                     ..default()
@@ -3100,36 +3081,6 @@ fn spawn_upgrade_card(
                         },
                         TextColor(theme::TEXT_ON_NEON),
                     ));
-                    if let Some(pill_text) = badge_pill {
-                        banner
-                            .spawn((
-                                Node {
-                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
-                                    ..default()
-                                },
-                                BorderRadius::all(Val::Px(4.0)),
-                                BackgroundColor(theme::TEXT_ON_NEON),
-                            ))
-                            .with_children(|pill| {
-                                pill.spawn((
-                                    Text::new(pill_text),
-                                    TextFont {
-                                        font_size: 10.5,
-                                        ..default()
-                                    },
-                                    TextColor(accent),
-                                ));
-                            });
-                    } else {
-                        banner.spawn((
-                            Text::new(w.shape_tag()),
-                            TextFont {
-                                font_size: 11.0,
-                                ..default()
-                            },
-                            TextColor(Color::srgb(0.03, 0.10, 0.16)),
-                        ));
-                    }
                 });
 
                 // Card Body
@@ -3137,8 +3088,8 @@ fn spawn_upgrade_card(
                     flex_grow: 1.0,
                     padding: UiRect::all(Val::Px(18.0)),
                     flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
-                    row_gap: Val::Px(16.0),
+                    justify_content: JustifyContent::FlexStart,
+                    row_gap: Val::Px(14.0),
                     ..default()
                 })
                 .with_children(|body| {
@@ -3233,75 +3184,33 @@ fn spawn_upgrade_card(
                             ));
                         });
                     });
-
-                    // Action Footer
-                    body.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
-                            border: UiRect::all(Val::Px(if is_featured { 1.5 } else { 1.0 })),
-                            flex_direction: FlexDirection::Row,
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BorderRadius::all(Val::Px(5.0)),
-                        BorderColor(if is_featured {
-                            accent
-                        } else {
-                            theme::with_alpha(accent, 0.48)
-                        }),
-                        BackgroundColor(if is_featured {
-                            accent
-                        } else {
-                            theme::darken(accent, 0.18, 0.72)
-                        }),
-                    ))
-                    .with_children(|footer| {
-                        footer.spawn((
-                            Text::new(action_label),
-                            TextFont {
-                                font_size: 13.0,
-                                ..default()
-                            },
-                            TextColor(if is_featured {
-                                theme::TEXT_ON_NEON
-                            } else {
-                                accent
-                            }),
-                        ));
-                    });
                 });
             });
         }
 
         UpgradeKind::Passive(_) | UpgradeKind::HealBurst => {
-            let (header_left, header_right, title, level_label, desc, accent, cur_lvl, max_lvl, footer_label) =
+            let (header_left, title, level_label, desc, accent, cur_lvl, max_lvl) =
                 match choice {
                     UpgradeKind::Passive(p) => {
                         let cur = player.passive_level(p);
                         (
                             "PASSIVE MODULE",
-                            "SYSTEM",
                             p.name().to_string(),
                             format!("RANK {}  ->  {}", cur, cur + 1),
                             p.description().to_string(),
                             p.color(),
                             Some(cur),
                             PassiveKind::MAX_LEVEL,
-                            "INSTALL MODULE >>",
                         )
                     }
                     UpgradeKind::HealBurst => (
                         "EMERGENCY UTILITY",
-                        "REPAIR",
                         "NANO HULL REPAIR".to_string(),
                         "+50 HP INSTANT".to_string(),
                         "Restores +50 Hull Integrity immediately.".to_string(),
                         theme::EMERALD,
                         None,
                         0,
-                        "REPAIR HULL >>",
                     ),
                     UpgradeKind::Weapon(_) => unreachable!(),
                 };
@@ -3326,7 +3235,7 @@ fn spawn_upgrade_card(
                 Button,
                 Node {
                     width: Val::Px(320.0),
-                    min_height: Val::Px(320.0),
+                    min_height: Val::Px(240.0),
                     border: UiRect::all(Val::Px(2.0)),
                     flex_direction: FlexDirection::Column,
                     ..default()
@@ -3384,14 +3293,6 @@ fn spawn_upgrade_card(
                                 TextColor(accent),
                             ));
                         });
-                    banner.spawn((
-                        Text::new(header_right),
-                        TextFont {
-                            font_size: 11.0,
-                            ..default()
-                        },
-                        TextColor(theme::TEXT_MUTED),
-                    ));
                 });
 
                 // Card Body
@@ -3399,8 +3300,8 @@ fn spawn_upgrade_card(
                     flex_grow: 1.0,
                     padding: UiRect::all(Val::Px(18.0)),
                     flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
-                    row_gap: Val::Px(16.0),
+                    justify_content: JustifyContent::FlexStart,
+                    row_gap: Val::Px(14.0),
                     ..default()
                 })
                 .with_children(|body| {
@@ -3507,32 +3408,6 @@ fn spawn_upgrade_card(
                                 TextColor(theme::TEXT_PRIMARY),
                             ));
                         });
-                    });
-
-                    // Action Footer
-                    body.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
-                            border: UiRect::all(Val::Px(1.0)),
-                            flex_direction: FlexDirection::Row,
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BorderRadius::all(Val::Px(6.0)),
-                        BorderColor(theme::with_alpha(accent, 0.42)),
-                        BackgroundColor(theme::darken(accent, 0.14, 0.65)),
-                    ))
-                    .with_children(|footer| {
-                        footer.spawn((
-                            Text::new(footer_label),
-                            TextFont {
-                                font_size: 12.5,
-                                ..default()
-                            },
-                            TextColor(accent),
-                        ));
                     });
                 });
             });

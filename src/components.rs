@@ -264,6 +264,7 @@ impl WeaponKind {
         }
     }
 
+    #[allow(dead_code)]
     pub fn shape_tag(self) -> &'static str {
         match self {
             WeaponKind::PulseBolt => "CAPSULE",
