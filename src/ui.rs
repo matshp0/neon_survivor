@@ -93,7 +93,6 @@ pub enum HudText {
     Level,
     XpPct,
     Wave,
-    XpCombo,
     Kills,
     BossCount,
     BossName,
@@ -101,6 +100,7 @@ pub enum HudText {
     Banner,
     HpValue,
     DashStatus,
+    Fps,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +115,6 @@ pub enum HudWidget {
     BossBarFill,
     BannerContainer,
     BannerAccentRail,
-    XpComboChip,
     BossCountChip,
 }
 
@@ -1983,32 +1982,6 @@ pub fn ensure_hud_spawned(
                                 TextColor(theme::TEXT_SECONDARY),
                             ));
                         });
-
-                        left.spawn((
-                            HudWidget::XpComboChip,
-                            Node {
-                                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                                border: UiRect::all(Val::Px(1.5)),
-                                display: Display::None,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            },
-                            BorderRadius::all(Val::Px(6.0)),
-                            BorderColor(theme::AMBER),
-                            BackgroundColor(theme::darken(theme::AMBER, 0.20, 0.90)),
-                            card_shadow(theme::with_alpha(theme::AMBER, 0.35), 10.0, 0.0, 0.0),
-                        ))
-                        .with_children(|combo| {
-                            combo.spawn((
-                                HudText::XpCombo,
-                                Text::new("x2 COMBO"),
-                                TextFont {
-                                    font_size: 12.5,
-                                    ..default()
-                                },
-                                TextColor(theme::AMBER),
-                            ));
-                        });
                     });
 
                     // --- TOP CENTER: Chronometer Capsule ---
@@ -2062,16 +2035,24 @@ pub fn ensure_hud_spawned(
                             });
                     });
 
-                    // --- TOP RIGHT: Kills Counter + Bosses Defeated ---
+                    // --- TOP RIGHT: Kills Counter + Bosses Defeated + Small FPS Readout ---
                     row.spawn(Node {
                         flex_basis: Val::Percent(36.0),
-                        flex_direction: FlexDirection::Row,
-                        justify_content: JustifyContent::FlexEnd,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(10.0),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::FlexEnd,
+                        row_gap: Val::Px(4.0),
                         ..default()
                     })
-                    .with_children(|right| {
+                    .with_children(|right_col| {
+                        right_col
+                            .spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::FlexEnd,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(10.0),
+                                ..default()
+                            })
+                            .with_children(|right| {
                         // Bosses Defeated Chip (shown once >= 1 boss defeated)
                         right
                             .spawn((
@@ -2164,6 +2145,31 @@ pub fn ensure_hud_spawned(
                                         ..default()
                                     },
                                     ImageNode::new(icons.hud_kills.clone()),
+                                ));
+                            });
+                            });
+
+                        // Small subtle FPS counter tucked neatly below the top-right pill
+                        right_col
+                            .spawn((
+                                Node {
+                                    padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    ..default()
+                                },
+                                BorderRadius::all(Val::Px(4.0)),
+                                BorderColor(theme::BORDER_SUBTLE),
+                                BackgroundColor(theme::with_alpha(theme::SURFACE_DEEP, 0.72)),
+                            ))
+                            .with_children(|fps_box| {
+                                fps_box.spawn((
+                                    HudText::Fps,
+                                    Text::new("-- FPS"),
+                                    TextFont {
+                                        font_size: 10.5,
+                                        ..default()
+                                    },
+                                    TextColor(theme::TEXT_MUTED),
                                 ));
                             });
                     });
@@ -2536,7 +2542,19 @@ pub fn update_hud_system(
     )>,
     mut texts: Query<(&HudText, &mut Text, &mut TextColor)>,
     mut dock_q: Query<(Entity, &mut LoadoutDock)>,
+    mut fps_state: Local<(f32, u32, f32)>,
 ) {
+    let dt = time.delta_secs();
+    if dt > 0.0 {
+        fps_state.0 += dt;
+        fps_state.1 += 1;
+        if fps_state.0 >= 0.25 {
+            fps_state.2 = fps_state.1 as f32 / fps_state.0;
+            fps_state.0 = 0.0;
+            fps_state.1 = 0;
+        }
+    }
+    let current_fps = fps_state.2;
     let t = time.elapsed_secs();
     let mins = (run.elapsed as u32) / 60;
     let secs = (run.elapsed as u32) % 60;
@@ -2673,13 +2691,6 @@ pub fn update_hud_system(
                     }
                 }
             }
-            HudWidget::XpComboChip => {
-                node.display = if run.xp_combo >= 2 {
-                    Display::Flex
-                } else {
-                    Display::None
-                };
-            }
             HudWidget::BossCountChip => {
                 node.display = if run.bosses_defeated > 0 {
                     Display::Flex
@@ -2719,9 +2730,6 @@ pub fn update_hud_system(
             }
             HudText::Wave => {
                 **text = format!("WAVE {:02}", run.wave_index.max(1));
-            }
-            HudText::XpCombo => {
-                **text = format!("x{} COMBO", run.xp_combo);
             }
             HudText::Kills => {
                 **text = format!("{}", run.kills);
@@ -2763,6 +2771,19 @@ pub fn update_hud_system(
                 } else {
                     **text = format!("RECHARGING {:.1}s", dash_cd);
                     *color = TextColor(theme::TEXT_MUTED);
+                }
+            }
+            HudText::Fps => {
+                if current_fps > 0.0 {
+                    let rounded = current_fps.round() as u32;
+                    **text = format!("{} FPS", rounded);
+                    *color = if rounded < 30 {
+                        TextColor(theme::CRIMSON_BRIGHT)
+                    } else if rounded < 50 {
+                        TextColor(theme::AMBER)
+                    } else {
+                        TextColor(theme::TEXT_MUTED)
+                    };
                 }
             }
         }
