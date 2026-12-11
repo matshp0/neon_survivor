@@ -1148,15 +1148,6 @@ pub fn spawn_title_screen(
                             },
                             TextColor(theme::MENU_ACCENT),
                         ));
-                        hdr.spawn((
-                            Text::new("Personal record"),
-                            TextFont {
-                                font: fonts.body_regular.clone(),
-                                font_size: 14.0,
-                                ..default()
-                            },
-                            TextColor(theme::MENU_TEXT_DIM),
-                        ));
                     });
 
                 // Stat Row (SURVIVED | KILLS)
