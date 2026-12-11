@@ -36,7 +36,7 @@ fn main() {
             primary_window: Some(Window {
                 title: "NEON SURVIVOR // 3D".into(),
                 resolution: WindowResolution::new(1280.0, 800.0),
-                present_mode: PresentMode::AutoVsync,
+                present_mode: PresentMode::AutoNoVsync,
                 ..default()
             }),
             ..default()
