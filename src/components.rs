@@ -411,11 +411,11 @@ impl PassiveKind {
 
     pub fn description(self) -> &'static str {
         match self {
-            PassiveKind::Overclock => "Reduces all weapon cooldowns by 12%.",
+            PassiveKind::Overclock => "Reduces all weapon cooldowns by 8%.",
             PassiveKind::Thrusters => "Increases movement speed by +14% and dash recharge.",
             PassiveKind::MagnetField => "Expands XP & pickup magnet radius by +35%.",
             PassiveKind::NanoArmor => "+25 Max HP and immediately restores 35 HP.",
-            PassiveKind::PowerCore => "Boosts all weapon damage by +12%.",
+            PassiveKind::PowerCore => "Boosts all weapon damage by +8%.",
         }
     }
 }

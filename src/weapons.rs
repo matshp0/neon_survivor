@@ -68,14 +68,14 @@ pub fn weapon_firing_system(
             WeaponKind::PulseBolt => {
                 let base_cd = match lvl {
                     1 => 0.72,
-                    2 => 0.66,
-                    3 => 0.60,
-                    4 => 0.55,
-                    5 => 0.48,
-                    6 => 0.44,
-                    7 => 0.40,
-                    8 => 0.36,
-                    _ => 0.30,
+                    2 => 0.69,
+                    3 => 0.66,
+                    4 => 0.63,
+                    5 => 0.58,
+                    6 => 0.55,
+                    7 => 0.52,
+                    8 => 0.49,
+                    _ => 0.45,
                 };
                 slot.cooldown = base_cd * cd_mult;
 
@@ -99,14 +99,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 20.0,
-                    2 => 22.0,
-                    3 => 24.0,
-                    4 => 27.0,
-                    5 => 30.0,
-                    6 => 33.0,
-                    7 => 36.0,
-                    8 => 39.0,
-                    _ => 44.0,
+                    2 => 20.5,
+                    3 => 21.5,
+                    4 => 22.5,
+                    5 => 24.0,
+                    6 => 25.0,
+                    7 => 26.5,
+                    8 => 28.0,
+                    _ => 30.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let speed = if tier == 2 {
@@ -182,7 +182,7 @@ pub fn weapon_firing_system(
                             RunEntity,
                             PlayerProjectile {
                                 velocity: dir * speed,
-                                damage: damage * 0.85,
+                                damage: damage * 0.65,
                                 radius: bolt_radius,
                                 lifetime: 1.65,
                                 pierce,
@@ -208,14 +208,14 @@ pub fn weapon_firing_system(
             WeaponKind::PlasmaNova => {
                 let base_cd = match lvl {
                     1 => 3.40,
-                    2 => 3.10,
-                    3 => 2.80,
-                    4 => 2.55,
-                    5 => 2.25,
-                    6 => 2.05,
-                    7 => 1.88,
-                    8 => 1.72,
-                    _ => 1.50,
+                    2 => 3.25,
+                    3 => 3.10,
+                    4 => 2.95,
+                    5 => 2.75,
+                    6 => 2.60,
+                    7 => 2.48,
+                    8 => 2.36,
+                    _ => 2.20,
                 };
                 slot.cooldown = base_cd * cd_mult;
 
@@ -232,14 +232,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 30.0,
-                    2 => 34.0,
-                    3 => 38.0,
-                    4 => 43.0,
-                    5 => 49.0,
-                    6 => 54.0,
-                    7 => 60.0,
-                    8 => 66.0,
-                    _ => 74.0,
+                    2 => 32.0,
+                    3 => 34.0,
+                    4 => 36.0,
+                    5 => 39.0,
+                    6 => 41.0,
+                    7 => 44.0,
+                    8 => 47.0,
+                    _ => 50.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let knockback = 12.0 + lvl as f32 * 2.0;
@@ -256,8 +256,8 @@ pub fn weapon_firing_system(
                 // LV.1-4: 1 cyan ring | LV.5-8: 2 staggered violet echo rings | LV.9: 3 cascading golden supernova rings
                 let cascade: &[(f32, f32)] = match tier {
                     0 => &[(0.0, 1.0)],
-                    1 => &[(0.0, 1.0), (0.22, 0.70)],
-                    _ => &[(0.0, 1.0), (0.16, 0.74), (0.32, 0.58)],
+                    1 => &[(0.0, 1.0), (0.22, 0.40)],
+                    _ => &[(0.0, 1.0), (0.16, 0.42), (0.32, 0.32)],
                 };
                 for &(delay, dmg_frac) in cascade {
                     let init_scale = if delay > 0.0 {
@@ -298,14 +298,14 @@ pub fn weapon_firing_system(
             WeaponKind::ArcLightning => {
                 let base_cd = match lvl {
                     1 => 2.20,
-                    2 => 2.00,
-                    3 => 1.80,
-                    4 => 1.65,
-                    5 => 1.45,
-                    6 => 1.32,
-                    7 => 1.20,
-                    8 => 1.08,
-                    _ => 0.90,
+                    2 => 2.10,
+                    3 => 2.00,
+                    4 => 1.90,
+                    5 => 1.78,
+                    6 => 1.68,
+                    7 => 1.58,
+                    8 => 1.48,
+                    _ => 1.35,
                 };
                 slot.cooldown = base_cd * cd_mult;
 
@@ -333,14 +333,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 32.0,
-                    2 => 36.0,
-                    3 => 40.0,
-                    4 => 45.0,
-                    5 => 51.0,
-                    6 => 56.0,
-                    7 => 62.0,
-                    8 => 68.0,
-                    _ => 76.0,
+                    2 => 34.0,
+                    3 => 36.0,
+                    4 => 38.0,
+                    5 => 41.0,
+                    6 => 43.0,
+                    7 => 46.0,
+                    8 => 49.0,
+                    _ => 52.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let bounce_range = if tier == 2 {
@@ -435,7 +435,7 @@ pub fn weapon_firing_system(
                     // Apply lightning damage + LV.5 Violet Thunderclap / LV.9 Golden Solar Shockwaves!
                     for (idx, &(ent, pos)) in chain_targets.iter().enumerate() {
                         if let Ok((_, _, mut enemy, mut mat)) = enemies_q.get_mut(ent) {
-                            let chain_dmg = damage * (0.88_f32).powi(idx as i32);
+                            let chain_dmg = damage * (0.82_f32).powi(idx as i32);
                             enemy.hp -= chain_dmg;
                             enemy.hit_flash = 0.09;
                             *mat = MeshMaterial3d(assets.mat_hit_flash.clone());
@@ -451,7 +451,7 @@ pub fn weapon_firing_system(
                         // LV.5-8 triggers AoE Thunderclap on primary strike; LV.9 triggers on EVERY strike & bounce!
                         let do_thunder = thunder_radius > 0.0 && (tier == 2 || idx == 0);
                         if do_thunder {
-                            let blast_dmg = damage * if tier == 2 { 0.65 } else { 0.60 };
+                            let blast_dmg = damage * if tier == 2 { 0.34 } else { 0.32 };
                             for (aoe_ent, aoe_tf, mut aoe_enemy, mut aoe_mat) in enemies_q.iter_mut() {
                                 if aoe_ent == ent || aoe_enemy.hp <= 0.0 {
                                     continue;
@@ -487,14 +487,14 @@ pub fn weapon_firing_system(
             WeaponKind::SeekingShards => {
                 let base_cd = match lvl {
                     1 => 1.85,
-                    2 => 1.70,
-                    3 => 1.55,
-                    4 => 1.42,
-                    5 => 1.25,
-                    6 => 1.14,
-                    7 => 1.04,
-                    8 => 0.94,
-                    _ => 0.82,
+                    2 => 1.78,
+                    3 => 1.70,
+                    4 => 1.62,
+                    5 => 1.50,
+                    6 => 1.42,
+                    7 => 1.34,
+                    8 => 1.26,
+                    _ => 1.15,
                 };
                 slot.cooldown = base_cd * cd_mult;
 
@@ -516,14 +516,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 28.0,
-                    2 => 31.0,
-                    3 => 35.0,
-                    4 => 39.0,
-                    5 => 45.0,
-                    6 => 50.0,
-                    7 => 55.0,
-                    8 => 61.0,
-                    _ => 68.0,
+                    2 => 29.5,
+                    3 => 31.0,
+                    4 => 33.0,
+                    5 => 35.5,
+                    6 => 37.5,
+                    7 => 40.0,
+                    8 => 42.5,
+                    _ => 46.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let splash = match lvl {
@@ -605,14 +605,14 @@ pub fn weapon_firing_system(
             WeaponKind::LaserBeam => {
                 let base_cd = match lvl {
                     1 => 2.50,
-                    2 => 2.30,
-                    3 => 2.05,
-                    4 => 1.85,
-                    5 => 1.60,
-                    6 => 1.46,
-                    7 => 1.34,
-                    8 => 1.22,
-                    _ => 1.05,
+                    2 => 2.38,
+                    3 => 2.26,
+                    4 => 2.14,
+                    5 => 1.98,
+                    6 => 1.88,
+                    7 => 1.78,
+                    8 => 1.68,
+                    _ => 1.55,
                 };
                 slot.cooldown = base_cd * cd_mult;
 
@@ -647,14 +647,14 @@ pub fn weapon_firing_system(
                 };
                 let base_dmg = match lvl {
                     1 => 42.0,
-                    2 => 47.0,
-                    3 => 53.0,
-                    4 => 59.0,
-                    5 => 67.0,
-                    6 => 74.0,
-                    7 => 82.0,
-                    8 => 90.0,
-                    _ => 102.0,
+                    2 => 44.0,
+                    3 => 47.0,
+                    4 => 50.0,
+                    5 => 54.0,
+                    6 => 57.0,
+                    7 => 61.0,
+                    8 => 65.0,
+                    _ => 70.0,
                 };
                 let damage = base_dmg * dmg_mult;
                 let base_angle = nearest_dir.y.atan2(nearest_dir.x);
@@ -806,31 +806,31 @@ pub fn update_orbit_blades(
     let tier = WeaponKind::tier_for_level(lvl);
     let angular_speed = match lvl {
         1 => 3.0,
-        2 => 3.4,
-        3 => 3.8,
-        4 => 4.2,
-        5 => 5.0,
-        6 => 5.4,
-        7 => 5.8,
-        8 => 6.2,
-        _ => 6.8,
+        2 => 3.25,
+        3 => 3.5,
+        4 => 3.75,
+        5 => 4.2,
+        6 => 4.45,
+        7 => 4.7,
+        8 => 4.95,
+        _ => 5.3,
     };
     let base_dmg = match lvl {
         1 => 19.0,
-        2 => 21.0,
-        3 => 23.0,
-        4 => 26.0,
-        5 => 30.0,
-        6 => 33.0,
-        7 => 37.0,
-        8 => 41.0,
-        _ => 46.0,
+        2 => 20.0,
+        3 => 21.0,
+        4 => 22.0,
+        5 => 24.0,
+        6 => 25.5,
+        7 => 27.0,
+        8 => 29.0,
+        _ => 31.0,
     };
     let damage = base_dmg * player.damage_mult;
     let hit_cooldown = if tier == 2 {
-        0.15
-    } else if tier == 1 {
         0.20
+    } else if tier == 1 {
+        0.24
     } else {
         0.28
     };
@@ -1029,7 +1029,7 @@ pub fn update_player_projectiles(
                 }
                 let e_pos = Vec2::new(e_tf.translation.x, e_tf.translation.z);
                 if e_pos.distance(center) <= sr + enemy.radius {
-                    enemy.hp -= proj.damage * 0.7;
+                    enemy.hp -= proj.damage * 0.42;
                     enemy.hit_flash = 0.08;
                     *mat = MeshMaterial3d(assets.mat_hit_flash.clone());
                 }
@@ -1067,7 +1067,7 @@ pub fn update_player_projectiles(
                             RunEntity,
                             PlayerProjectile {
                                 velocity: dir * 21.0,
-                                damage: proj.damage * 0.58,
+                                damage: proj.damage * 0.34,
                                 radius: 0.45,
                                 lifetime: 1.5,
                                 pierce: 1,
@@ -1239,7 +1239,7 @@ pub fn apply_upgrade_system(
                 }
                 match kind {
                     PassiveKind::Overclock => {
-                        player.cooldown_mult *= 0.88;
+                        player.cooldown_mult *= 0.92;
                     }
                     PassiveKind::Thrusters => {
                         player.move_speed *= 1.14;
@@ -1253,7 +1253,7 @@ pub fn apply_upgrade_system(
                         player.hp = (player.hp + 35.0).min(player.max_hp);
                     }
                     PassiveKind::PowerCore => {
-                        player.damage_mult *= 1.12;
+                        player.damage_mult *= 1.08;
                     }
                 }
             }

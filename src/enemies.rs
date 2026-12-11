@@ -1197,7 +1197,7 @@ pub fn cleanup_dead_enemies(
 
             // Very rare magnet drop only (heals and bombs are strictly rare map spawns)
             let roll: f32 = rng.gen();
-            if roll < 0.008 {
+            if roll < 0.0012 {
                 spawn_pickup(&mut commands, &assets, PickupKind::MagnetOrb, pos + Vec2::new(-0.6, 0.4));
             }
         }
